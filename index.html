@@ -264,7 +264,7 @@
   <div class="metrics">
     <div class="metric"><div class="metric-val">2048-bit</div><div class="metric-lbl">Bijective 8&times;8 Internal State</div></div>
     <div class="metric"><div class="metric-val">64 GB / 0</div><div class="metric-lbl">PractRand v0.95 (340 Tests, 0 Anomalies)</div></div>
-    <div class="metric"><div class="metric-val">309 MB/s</div><div class="metric-lbl">AVX2 Core Throughput (4-Core x64)</div></div>
+    <div class="metric"><div class="metric-val">1.63 GB/s</div><div class="metric-lbl">Pure C99 AVX2 + OpenMP (4 vCPU, 4096-bit)</div></div>
     <div class="metric"><div class="metric-val">64 / 64</div><div class="metric-lbl">Full-State Avalanche at Round 1</div></div>
   </div>
 
@@ -329,7 +329,8 @@
       <table>
         <thead><tr><th>Evaluation</th><th>Parameters</th><th>Result</th><th>Status</th></tr></thead>
         <tbody>
-          <tr><td>PractRand v0.95</td><td>64 GB (2<sup>36</sup> B, stdin64)</td><td>340 tests &bull; 635s &bull; 0 anomalies</td><td><span class="pass">PASS</span></td></tr>
+          <tr><td>PractRand v0.95 (Pure v2.1)</td><td>64 GB (2<sup>36</sup> B, stdin64)</td><td>340 tests &bull; 0 anomalies (Zero AES)</td><td><span class="pass">PASS</span></td></tr>
+          <tr><td>CAISSA-4096 C99 AVX2</td><td>256 MB (64-bit, 8 / 12 rounds)</td><td>1,631.3 MB/s (8r) &bull; 1,073.5 MB/s (12r) &bull; t = 1.231</td><td><span class="pass">PASS</span></td></tr>
           <tr><td>Constant-Time (dudect)</td><td>200,000 interleaved blocks</td><td>Welch t = &minus;0.564 (|t| &lt; 4.5)</td><td><span class="pass">PASS</span></td></tr>
           <tr><td>Related-Key SAC / BIC</td><td>10,000 keys (HW=1)</td><td>50.001% &bull; bias 0.0167 &bull; BIC 0.036</td><td><span class="pass">PASS</span></td></tr>
           <tr><td>S[0,0] Single-Bit Diff</td><td>10,000 trials/round (HW=1)</td><td>64/64 words &bull; 49.992% &bull; bias 0.0188</td><td><span class="pass">PASS</span></td></tr>
