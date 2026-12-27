@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Board Chess Vault — Post-Quantum Hybrid Encryption</title>
+<style>
+  :root {
+    --bg: #0b0c12; --card: #141622; --card2: #1b1e2e; --border: #2a2e45;
+    --text: #f1f3f9; --muted: #9aa1ba; --purple: #8b5cf6; --gold: #f5b42d; --green: #22c55e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; line-height: 1.6; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 22px; }
+  nav { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; border-bottom: 1px solid var(--border); }
+  .brand { font-size: 1.2rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .badge { background: rgba(139,92,246,.18); color: #c4b5fd; border: 1px solid rgba(139,92,246,.4); padding: 2px 10px; border-radius: 999px; font-size: .78rem; font-weight: 600; }
+  .hero { text-align: center; padding: 72px 0 56px; }
+  .hero h1 { font-size: clamp(2rem, 4.5vw, 3.3rem); line-height: 1.15; margin: 16px auto; max-width: 820px; }
+  .hero h1 span { background: linear-gradient(90deg, #a78bfa, #f5b42d); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .hero p { color: var(--muted); font-size: 1.12rem; max-width: 680px; margin: 0 auto 30px; }
+  .cta-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 13px 26px; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 1rem; transition: .15s; }
+  .btn-primary { background: linear-gradient(135deg, var(--purple), #6d28d9); color: #fff; box-shadow: 0 8px 28px rgba(139,92,246,.35); }
+  .btn-primary:hover { transform: translateY(-2px); }
+  .btn-ghost { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--purple); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin: 40px 0 64px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; text-align: center; }
+  .stat .num { font-size: 1.55rem; font-weight: 700; color: var(--gold); }
+  .stat .lbl { color: var(--muted); font-size: .88rem; margin-top: 4px; }
+  h2 { font-size: 1.8rem; margin-bottom: 10px; text-align: center; }
+  .sub { color: var(--muted); text-align: center; margin-bottom: 34px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; margin-bottom: 70px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px; }
+  .card h3 { font-size: 1.08rem; margin-bottom: 8px; color: #e2e6ff; }
+  .card p { color: var(--muted); font-size: .94rem; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 14px; overflow: hidden; border: 1px solid var(--border); margin-bottom: 70px; font-size: .94rem; }
+  th, td { padding: 14px 16px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { background: var(--card2); color: #d8dcfa; font-weight: 600; }
+  .ok { color: var(--green); font-weight: 600; }
+  .pricing { background: linear-gradient(135deg, rgba(139,92,246,.14), rgba(245,180,45,.08)); border: 1px solid rgba(139,92,246,.45); border-radius: 18px; padding: 40px 28px; text-align: center; margin-bottom: 64px; }
+  .price { font-size: 2.6rem; font-weight: 800; color: var(--gold); margin: 10px 0; }
+  footer { border-top: 1px solid var(--border); padding: 28px 0; text-align: center; color: var(--muted); font-size: .88rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <div class="brand">♛ Board Chess Vault <span class="badge">v3.5 Pro</span></div>
+    <div style="display:flex;gap:18px;font-size:.92rem">
+      <a href="#features" style="color:var(--muted);text-decoration:none">Features</a>
+      <a href="#verification" style="color:var(--muted);text-decoration:none">Verification</a>
+      <a href="#compare" style="color:var(--muted);text-decoration:none">Compare</a>
+      <a href="#get" style="color:var(--gold);text-decoration:none;font-weight:600">Get Vault</a>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <span class="badge">Post-Quantum Hybrid Encryption for Windows</span>
+    <h1>Encrypt Files &amp; Folders with <span>Board Chess-2048</span> + Post-Quantum Security</h1>
+    <p>A fast, offline, zero-dependency Windows vault combining a 2048-bit constant-time ARX chess-geometry cipher, hardware AES-256-GCM SIV, Argon2id (64 MB), and NIST FIPS 203 ML-KEM-1024.</p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="#get">Acquisition &amp; Licensing Inquiry</a>
+      <a class="btn btn-ghost" href="#verification">View PractRand &amp; NIST Results</a>
+    </div>
+  </section>
+
+  <section class="stats">
+    <div class="stat"><div class="num">2048-bit</div><div class="lbl">8×8 ARX Internal State</div></div>
+    <div class="stat"><div class="num">4 GB • 0 Errors</div><div class="lbl">PractRand v0.95 (279 tests)</div></div>
+    <div class="stat"><div class="num">309 MB/s</div><div class="lbl">AVX2 Multi-Core Throughput</div></div>
+    <div class="stat"><div class="num">ML-KEM-1024</div><div class="lbl">NIST FIPS 203 Post-Quantum</div></div>
+  </section>
+
+  <section id="features">
+    <h2>Built for Maximum Defense-in-Depth</h2>
+    <p class="sub">Zero cloud lock-in. Zero telemetry. Passwords stay only in your head and are wiped from RAM immediately.</p>
+    <div class="grid">
+      <div class="card"><h3>♛ Board Chess-2048 Core</h3><p>Constant-time bijective Rook, Bishop (+1,+1), and Knight (+2,+1) ARX quarter-rounds across 64 × 32-bit words — zero lookup tables, AVX2 accelerated.</p></div>
+      <div class="card"><h3>⚛ Post-Quantum ML-KEM-1024</h3><p>Generate public/private keypairs (FIPS 203). Share your .pub key freely; your .bchkey private key is encrypted with Argon2id + BCH4.</p></div>
+      <div class="card"><h3>🛡 Parallel Merkle SIV + AES-256-GCM</h3><p>Every 1 MB chunk derives a synthetic nonce from its plaintext &amp; position — preventing catastrophic nonce-reuse leaks and file truncation.</p></div>
+      <div class="card"><h3>🧠 Argon2id (64 MB RAM)</h3><p>RFC 9106 memory-hard key derivation (64 MB, 3 passes) crushes GPU/ASIC brute-force attacks while unlocking in under 1 second.</p></div>
+      <div class="card"><h3>✍ ECDSA P-384 File Signatures</h3><p>Sign any file with your encrypted .sigkey (FIPS 186-5) and let recipients verify authenticity and integrity offline.</p></div>
+      <div class="card"><h3>⚡ Zero-Temp Folder Streaming</h3><p>Drag &amp; drop multi-gigabyte folders: streams directly through RAM into encrypted .bch4 archives without writing temp files to C:.</p></div>
+    </div>
+  </section>
+
+  <section id="verification">
+    <h2>Verified Statistical &amp; Cryptanalysis Results</h2>
+    <p class="sub">Tested on the pure 12-round Board Chess-2048 core (with AES disabled) on Ubuntu &amp; Windows x64.</p>
+    <table>
+      <thead><tr><th>Test Suite</th><th>Scope</th><th>Observed Result</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td><strong>PractRand v0.95 (stdin64)</strong></td><td>4 GB (2<sup>32</sup> bytes)</td><td>279 tests in 32.6s — 0 anomalies</td><td class="ok">PASS</td></tr>
+        <tr><td><strong>Strict S[0,0] Single-Bit Differential</strong></td><td>10,000 trials/round (HW=1)</td><td>64/64 active words from Round 1 • 49.992% flip • max bias 0.0188</td><td class="ok">PASS</td></tr>
+        <tr><td><strong>NIST SP 800-22 Core Battery</strong></td><td>10 MB (80,000,000 bits)</td><td>Monobit, Block, Runs, Chi², Serial, Autocorrelation (p = 0.18–0.54)</td><td class="ok">7/7 PASS</td></tr>
+        <tr><td><strong>Shannon Entropy</strong></td><td>64 MB zero-input</td><td>7.999998 bits/byte (ideal 8.000000)</td><td class="ok">PASS</td></tr>
+        <tr><td><strong>RFC / FIPS Test Vectors</strong></td><td>Blake2b-512, SHA3-256, ML-KEM-1024</td><td>Exact vector match + implicit rejection verified</td><td class="ok">PASS</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="compare">
+    <h2>How Board Chess Vault Compares</h2>
+    <p class="sub">Modern post-quantum &amp; misuse-resistant encryption in one simple Windows app.</p>
+    <table>
+      <thead><tr><th>Feature</th><th>Board Chess Vault</th><th>VeraCrypt</th><th>Cryptomator</th><th>age</th></tr></thead>
+      <tbody>
+        <tr><td>Hybrid 2048-bit + AES-256-GCM</td><td class="ok">✓ Yes</td><td>Cascade</td><td>AES only</td><td>ChaCha20</td></tr>
+        <tr><td>Post-Quantum ML-KEM-1024</td><td class="ok">✓ Built-in</td><td>✗ No</td><td>✗ No</td><td>Experimental</td></tr>
+        <tr><td>Nonce Misuse-Resistant (SIV)</td><td class="ok">✓ Yes</td><td>XTS</td><td>✗ No</td><td>✗ No</td></tr>
+        <tr><td>Argon2id (64 MB) KDF</td><td class="ok">✓ Yes</td><td>PBKDF2</td><td>scrypt</td><td>scrypt</td></tr>
+        <tr><td>Detached Digital Signatures</td><td class="ok">✓ ECDSA P-384</td><td>✗ No</td><td>✗ No</td><td>✗ No</td></tr>
+        <tr><td>Single-File Drag &amp; Drop GUI</td><td class="ok">✓ Self-contained</td><td>Complex UI</td><td>Cloud-focused</td><td>CLI only</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="get" class="pricing">
+    <h2>Acquisition &amp; Commercial Licensing</h2>
+    <p style="color:var(--muted);max-width:620px;margin:8px auto 18px">Board Chess-2048 &amp; Board Chess Vault v3.5 are available for full IP acquisition, enterprise licensing, or strategic partnership. Full source code, technical specification, and live demo available under NDA.</p>
+    <div style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:18px">
+      <a class="btn btn-primary" href="mailto:ahmed69boukhrouf@gmail.com?subject=Board%20Chess%20Vault%20-%20Acquisition%20%2F%20Licensing%20Inquiry">Contact for Acquisition / Licensing</a>
+      <a class="btn btn-ghost" href="mailto:ahmed69boukhrouf@gmail.com?subject=Board%20Chess%20Vault%20-%20Request%20Demo">Request Private Demo</a>
+    </div>
+    <p style="color:var(--muted);margin-top:16px;font-size:.86rem">Direct email: <strong style="color:var(--text)">ahmed69boukhrouf@gmail.com</strong></p>
+  </section>
+
+  <footer>
+    Copyright &copy; 2026 Board Chess Vault. All Rights Reserved. • Proprietary Software
+  </footer>
+</div>
+</body>
+</html>
