@@ -388,9 +388,11 @@ length= 64 gigabytes (2^36 bytes), time= 887s
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <input id="sbInput" type="text" value="CAISSA-2048 Pure v2.1" placeholder="Type any message to hash with CaissaHash-256..." style="flex:1;min-width:240px;background:#0a0e17;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:11px 14px;font-family:var(--mono);font-size:13px">
         <button id="sbHashBtn" class="btn btn-primary" type="button" style="cursor:pointer">Compute CaissaHash-256</button>
+        <button id="sbAvBtn" class="btn btn-secondary" type="button" style="cursor:pointer">1-Bit Avalanche Test</button>
         <button id="sbKatBtn" class="btn btn-secondary" type="button" style="cursor:pointer">Verify Zenodo KATs</button>
       </div>
-      <div id="sbOut" style="background:#080b12;border:1px solid var(--border);border-radius:8px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;color:var(--green);word-break:break-all;white-space:pre-wrap">Click "Verify Zenodo KATs" or type any string above to run CAISSA-2048 Pure v2.1 live in your browser.</div>
+      <div id="sbOut" style="background:#080b12;border:1px solid var(--border);border-radius:8px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;color:var(--green);word-break:break-all;white-space:pre-wrap">Click "Verify Zenodo KATs", "1-Bit Avalanche Test", or type any string above to run CAISSA-2048 Pure v2.1 live in your browser.</div>
+      <div style="font-family:var(--mono);font-size:11.5px;color:var(--muted)">Public CI logs (Z3 SMT, Valgrind CT, OSS-Fuzz, OpenSSL Bench): <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/actions" target="_blank" rel="noopener" style="color:var(--cyan)">github.com/ahmed69boukhrouf-crypto/caissa-sdk/actions</a></div>
     </div>
   </section>
 
@@ -497,8 +499,7 @@ length= 64 gigabytes (2^36 bytes), time= 887s
       const ki = (r * 7) & 63; s[ki]=(s[ki]^RC[(r*3+1)%48])>>>0;
     }
   }
-  function caissaHash256(str) {
-    const data = new TextEncoder().encode(str);
+  function caissaHash256Bytes(data) {
     const state = new Uint32Array(64);
     state[32] = 0xCA155A01; state[33] = 32; state[63] = 0x48415348;
     const sb = new Uint8Array(state.buffer);
@@ -515,6 +516,7 @@ length= 64 gigabytes (2^36 bytes), time= 887s
     caissaPermute(state, 12);
     return Array.from(sb.subarray(0, 32), b => b.toString(16).toUpperCase().padStart(2, '0')).join('');
   }
+  const caissaHash256 = str => caissaHash256Bytes(new TextEncoder().encode(str));
   const sbOut = document.getElementById('sbOut');
   document.getElementById('sbHashBtn').onclick = () => {
     const txt = document.getElementById('sbInput').value;
@@ -522,6 +524,23 @@ length= 64 gigabytes (2^36 bytes), time= 887s
     const h = caissaHash256(txt);
     const dt = (performance.now() - t0).toFixed(2);
     sbOut.textContent = `Input:  "${txt}"\nCaissaHash-256 = ${h}\nComputed locally in ${dt} ms (0 bytes sent to server)`;
+  };
+  document.getElementById('sbAvBtn').onclick = () => {
+    const base = document.getElementById('sbInput').value || 'CAISSA-2048 Pure v2.1';
+    const bytes = new TextEncoder().encode(base);
+    const flipped = new Uint8Array(bytes);
+    flipped[flipped.length - 1] ^= 1;
+    const h1 = caissaHash256Bytes(bytes);
+    const h2 = caissaHash256Bytes(flipped);
+    const b1 = h1.match(/../g).map(x => parseInt(x, 16));
+    const b2 = h2.match(/../g).map(x => parseInt(x, 16));
+    let diff = 0;
+    for (let i = 0; i < 32; i++) {
+      let x = b1[i] ^ b2[i];
+      while (x) { diff += x & 1; x >>>= 1; }
+    }
+    const pct = ((diff / 256) * 100).toFixed(2);
+    sbOut.textContent = `=== Live 1-Bit Avalanche Test (Exact Input HW=1 Flip) ===\nHash A: ${h1}\nHash B: ${h2}\nBits flipped: ${diff} / 256 (${pct}% — ideal: 50.00%)`;
   };
   document.getElementById('sbKatBtn').onclick = () => {
     const kats = [
