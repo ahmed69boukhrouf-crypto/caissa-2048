@@ -237,9 +237,9 @@
   <section class="hero">
     <div>
       <div class="eyebrow"><span class="dot"></span> 100% ORIGINAL &bull; ZERO AES &bull; ZERO SHA-256 &bull; 1.63 GB/s</div>
-      <h1>Pure Chess-Geometry Cryptography, <span>Zero Borrowed Primitives.</span></h1>
+      <h1>Toroidal ARX–&chi; Cryptography, <span>Zero Borrowed Primitives.</span></h1>
       <p class="hero-desc">
-        <strong>CAISSA-2048 &amp; CAISSA-4096 Pure</strong> is a 100% original symmetric cryptographic suite derived from a single 8&times;8 bijective 5-piece chess permutation (Rook, Bishop, Knight, bijective &chi;<sub>5+3</sub> Pawn Promotion, and Prime-Root Royal Constants). Encryption, SIV AEAD, Sponge Hashing, and 64 MB Memory-Hard KDF — all from one original core, reaching <strong>1,631 MB/s</strong> in pure C99 AVX2.
+        <strong>CAISSA-2048 &amp; CAISSA-4096 Pure</strong> is a 100% original symmetric cryptographic suite derived from a single 8&times;8 bijective toroidal permutation (orthogonal rank/file ARX, wrapped (+1,+1) diagonal mixing, non-local (+2,+1) diffusion, bijective &chi;<sub>5+3</sub> nonlinearity, and prime-root NUMS constants). AEAD, SIV, Sponge Hashing, and 64 MB Memory-Hard KDF — all from one original core, reaching <strong>1,631 MB/s</strong> in pure C99 AVX2.
       </p>
       <div class="actions">
         <a class="btn btn-primary" href="#acquire">Inquire for Acquisition / NDA</a>
@@ -270,33 +270,33 @@
 
   <section id="architecture" class="block">
     <div class="sec-tag">100% Self-Contained Architecture</div>
-    <h2>One Original Chess Permutation. Complete Crypto Suite.</h2>
+    <h2>One Original 8&times;8 Toroidal Permutation. Complete Crypto Suite.</h2>
     <p class="sec-sub">Zero AES. Zero ChaCha20. Zero SHA-256. Zero Argon2id. Every primitive, rotation constant, and prime-root round constant is 100% original to CAISSA.</p>
 
     <div class="pipeline">
       <div class="pipe-step">
-        <div class="pipe-num">01 / ROOK</div>
-        <div class="pipe-title">Ranks &amp; Files ARX</div>
+        <div class="pipe-num">01 / ORTHOGONAL</div>
+        <div class="pipe-title">Row &amp; Column ARX</div>
         <div class="pipe-desc">Horizontal and vertical quarter-rounds using original rotations (17,13,9,5) / (33,25,17,11).</div>
       </div>
       <div class="pipe-step">
-        <div class="pipe-num">02 / BISHOP</div>
-        <div class="pipe-title">True (+1,+1) Diagonals</div>
-        <div class="pipe-desc">Wrapped torus diagonals across all 8 files, mathematically eliminating parity subspaces.</div>
+        <div class="pipe-num">02 / DIAGONAL</div>
+        <div class="pipe-title">Wrapped (+1,+1) Mixing</div>
+        <div class="pipe-desc">Toroidal diagonals across all 8 columns, mathematically eliminating parity subspaces.</div>
       </div>
       <div class="pipe-step">
-        <div class="pipe-num">03 / KNIGHT</div>
-        <div class="pipe-title">(+2,+1) L-Jumps</div>
-        <div class="pipe-desc">Non-local bijective L-jump mixing spreading every square across the entire 8&times;8 board.</div>
+        <div class="pipe-num">03 / NON-LOCAL</div>
+        <div class="pipe-title">(+2,+1) Toroidal Stride</div>
+        <div class="pipe-desc">Bijective non-local stride mixing diffusing every word across the entire 8&times;8 matrix.</div>
       </div>
       <div class="pipe-step">
-        <div class="pipe-num">04 / PAWN</div>
+        <div class="pipe-num">04 / NONLINEAR</div>
         <div class="pipe-title">Bijective &chi;<sub>5+3</sub> Layer</div>
         <div class="pipe-desc">Odd-split quadratic Boolean AND-XOR layer (proven 32/32 &amp; 8/8 bijective), zero S-boxes.</div>
       </div>
       <div class="pipe-step">
-        <div class="pipe-num">05 / KING</div>
-        <div class="pipe-title">Prime-Root Constants</div>
+        <div class="pipe-num">05 / SYMMETRY</div>
+        <div class="pipe-title">Prime-Root NUMS</div>
         <div class="pipe-desc">Asymmetric frac(&radic;p<sub>k</sub>) constants for primes p<sub>k</sub> &ge; 101 eliminate slide &amp; rotational attacks.</div>
       </div>
     </div>
@@ -309,8 +309,8 @@
       </div>
       <div class="card">
         <div class="card-k">CaissaKdf (64 MB RAM)</div>
-        <h3>Cache-Safe Opening + Chess Jumps</h3>
-        <p>Pass 1 uses data-independent chess-knight strides (immune to cache-timing); Passes 2&ndash;3 use data-dependent board jumps (GPU/ASIC resistant).</p>
+        <h3>Cache-Safe + Data-Dependent KDF</h3>
+        <p>Pass 1 uses data-independent toroidal strides (immune to cache-timing); Passes 2&ndash;3 use data-dependent matrix indexing (GPU/ASIC resistant).</p>
       </div>
       <div class="card">
         <div class="card-k">Single-Header C99 SDK</div>
