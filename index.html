@@ -336,8 +336,9 @@
           <tr><td>PractRand v0.95 (CAISSA-4096)</td><td>256 GB (2<sup>38</sup> B, stdin64)</td><td>369 tests &bull; 1224s &bull; 0 anomalies</td><td><span class="pass">PASS</span></td></tr>
           <tr><td>Microsoft Z3 SMT Proofs</td><td>QF_BV formal bit-vector solver</td><td>5 / 5 theorems UNSAT (2<sup>256</sup> bijective)</td><td><span class="pass">PROVEN</span></td></tr>
           <tr><td>Valgrind Secret-Taint CT</td><td>BoringSSL / Trail of Bits method</td><td>0 errors from 0 contexts (0 secret branches)</td><td><span class="pass">0 ERRORS</span></td></tr>
-          <tr><td>Google OSS-Fuzz (libFuzzer)</td><td>ASan + UBSan (hostile inputs)</td><td>147,369 execs (4,753/s) &bull; 0 crashes, 0 UB</td><td><span class="pass">PASS</span></td></tr>
-          <tr><td>CAISSA-4096 C99 AVX2 Speed</td><td>256 MB (4 vCPU, 8 / 12 rounds)</td><td>1,631.3 MB/s (8r) &bull; 1,073.5 MB/s (12r)</td><td><span class="pass">VERIFIED</span></td></tr>
+          <tr><td>Google OSS-Fuzz (libFuzzer)</td><td>ASan + UBSan (Core + AEAD/SIV)</td><td>147,369 core + 39,973 AEAD/SIV execs &bull; 0 crashes, 0 UB</td><td><span class="pass">PASS</span></td></tr>
+          <tr><td>CAISSA-4096 C99 AVX2 Speed</td><td>Same-CPU Xeon 6973P-C &amp; 4 vCPU</td><td>1,631.3 MB/s (4 vCPU) &bull; 886.7 MB/s 1-core (vs 506.7 SHA3-256)</td><td><span class="pass">VERIFIED</span></td></tr>
+          <tr><td>All-in-One Binary Footprint</td><td>gcc -Os (AEAD + SIV + Hash)</td><td>3,548 bytes .text (3.5 KB, 0 .data/.bss)</td><td><span class="pass">PASS</span></td></tr>
           <tr><td>Constant-Time (dudect)</td><td>100k boards (2048b &amp; 4096b)</td><td>Welch t = 0.438 &amp; t = 1.231 (|t| &lt; 4.5)</td><td><span class="pass">PASS</span></td></tr>
           <tr><td>Exact DDT / LAT Bounds (&chi;<sub>5+3</sub>)</td><td>Exhaustive 32&times;32 &amp; 8&times;8</td><td>DP<sub>max</sub> = 2<sup>&minus;2</sup> &bull; |corr|<sub>max</sub> = 2<sup>&minus;1</sup></td><td><span class="pass">PROVEN</span></td></tr>
           <tr><td>5-Language KAT Equivalence</td><td>C99, C#, Rust, Python 3, JS</td><td>100% bit-for-bit match to Zenodo DOI KATs</td><td><span class="pass">5/5 PASS</span></td></tr>
