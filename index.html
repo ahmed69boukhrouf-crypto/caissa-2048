@@ -330,13 +330,14 @@
       <table>
         <thead><tr><th>Evaluation</th><th>Parameters</th><th>Result</th><th>Status</th></tr></thead>
         <tbody>
-          <tr><td>PractRand v0.95 (CAISSA-2048)</td><td>64 GB (2<sup>36</sup> B, stdin64)</td><td>340 tests &bull; 887s &bull; 0 anomalies</td><td><span class="pass">PASS</span></td></tr>
-          <tr><td>PractRand v0.95 (CAISSA-4096)</td><td>64 GB (2<sup>36</sup> B, 8 rounds)</td><td>553s &bull; 0 failures (1.63 GB/s core)</td><td><span class="pass">PASS</span></td></tr>
+          <tr><td>TestU01 1.2.3 Crush</td><td>CAISSA-4096 (8r, Direct C AVX2)</td><td>144 / 144 statistics &bull; All tests passed</td><td><span class="pass">144/144 PASS</span></td></tr>
+          <tr><td>PractRand v0.95 (Pure v2.1)</td><td>64 GB (2<sup>36</sup> B, stdin64)</td><td>340 tests &bull; 0 anomalies (2048b &amp; 4096b)</td><td><span class="pass">PASS</span></td></tr>
+          <tr><td>Valgrind Secret-Taint CT</td><td>BoringSSL / Trail of Bits method</td><td>0 errors from 0 contexts (0 secret branches)</td><td><span class="pass">0 ERRORS</span></td></tr>
+          <tr><td>Google OSS-Fuzz (libFuzzer)</td><td>ASan + UBSan (hostile inputs)</td><td>147,369 execs (4,753/s) &bull; 0 crashes, 0 UB</td><td><span class="pass">PASS</span></td></tr>
           <tr><td>CAISSA-4096 C99 AVX2 Speed</td><td>256 MB (4 vCPU, 8 / 12 rounds)</td><td>1,631.3 MB/s (8r) &bull; 1,073.5 MB/s (12r)</td><td><span class="pass">VERIFIED</span></td></tr>
           <tr><td>Constant-Time (dudect)</td><td>100k boards (2048b &amp; 4096b)</td><td>Welch t = 0.438 &amp; t = 1.231 (|t| &lt; 4.5)</td><td><span class="pass">PASS</span></td></tr>
           <tr><td>Exact DDT / LAT Bounds (&chi;<sub>5+3</sub>)</td><td>Exhaustive 32&times;32 &amp; 8&times;8</td><td>DP<sub>max</sub> = 2<sup>&minus;2</sup> &bull; |corr|<sub>max</sub> = 2<sup>&minus;1</sup></td><td><span class="pass">PROVEN</span></td></tr>
-          <tr><td>S[0,0] Single-Bit Diff (HW=1)</td><td>Round 1 &rarr; Round 12</td><td>64/64 words &bull; 49.97%&ndash;50.02% flip</td><td><span class="pass">PASS</span></td></tr>
-          <tr><td>NIST SP 800-22 &amp; Entropy</td><td>10 MB Pure Stream</td><td>4/4 PASS &bull; 7.999986 bits/byte</td><td><span class="pass">PASS</span></td></tr>
+          <tr><td>5-Language KAT Equivalence</td><td>C99, C#, Rust, Python 3, JS</td><td>100% bit-for-bit match to Zenodo DOI KATs</td><td><span class="pass">5/5 PASS</span></td></tr>
         </tbody>
       </table>
 
