@@ -12,8 +12,10 @@
   body { margin:0; font-family:Inter,system-ui,-apple-system,sans-serif; background:radial-gradient(circle at top,#0f172a,#020617 65%); color:var(--text); min-height:100vh; display:flex; justify-content:center; padding:24px 14px; }
   .app { width:100%; max-width:680px; }
   .top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:18px; flex-wrap:wrap; }
-  .brand { font-size:20px; font-weight:800; letter-spacing:-0.3px; }
+  .brand { font-size:20px; font-weight:800; letter-spacing:-0.3px; display:flex; align-items:center; gap:8px; }
   .brand span { color:var(--blue); }
+  .top-right { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .install-btn { display:none; font-size:11.5px; padding:5px 11px; border-radius:999px; background:#2563eb; border:1px solid #3b82f6; color:#fff; font-weight:700; cursor:pointer; }
   .pill { font-size:11.5px; padding:5px 10px; border-radius:999px; background:#052e16; border:1px solid #166534; color:#86efac; font-weight:600; }
   .card { background:rgba(15,23,42,0.92); border:1px solid var(--line); border-radius:18px; padding:22px; box-shadow:0 20px 50px rgba(0,0,0,0.45); }
   .modes { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px; }
@@ -44,8 +46,14 @@
 <body>
 <div class="app">
   <div class="top">
-    <div class="brand">CAISSA <span>Vault</span></div>
-    <span class="pill" id="offlineStatus">100% Local &bull; Zero Uploads</span>
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="2.5" fill="#22c55e" stroke="none"/></svg>
+      CAISSA <span>Vault</span>
+    </div>
+    <div class="top-right">
+      <button type="button" class="install-btn" id="installBtn">+ Install App</button>
+      <span class="pill" id="offlineStatus">100% Local &bull; Zero Uploads</span>
+    </div>
   </div>
 
   <div class="card">
@@ -97,6 +105,22 @@
       document.getElementById('offlineStatus').textContent = 'Offline-Ready PWA \u2022 0 Uploads';
     }).catch(() => {});
   }
+
+  let deferredPrompt = null;
+  const installBtn = document.getElementById('installBtn');
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    installBtn.style.display = 'inline-block';
+  });
+  installBtn.onclick = async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === 'accepted') installBtn.style.display = 'none';
+    deferredPrompt = null;
+  };
+  window.addEventListener('appinstalled', () => { installBtn.style.display = 'none'; });
 
   let engine = 'aes';
   let selectedFile = null;
