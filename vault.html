@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CAISSA Vault — 100% Offline Zero-Upload File Encryptor</title>
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#0f172a">
+<style>
+  :root { --bg:#020617; --card:#0f172a; --line:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --blue:#38bdf8; --green:#22c55e; --amber:#f59e0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Inter,system-ui,-apple-system,sans-serif; background:radial-gradient(circle at top,#0f172a,#020617 65%); color:var(--text); min-height:100vh; display:flex; justify-content:center; padding:24px 14px; }
+  .app { width:100%; max-width:680px; }
+  .top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:18px; flex-wrap:wrap; }
+  .brand { font-size:20px; font-weight:800; letter-spacing:-0.3px; }
+  .brand span { color:var(--blue); }
+  .pill { font-size:11.5px; padding:5px 10px; border-radius:999px; background:#052e16; border:1px solid #166534; color:#86efac; font-weight:600; }
+  .card { background:rgba(15,23,42,0.92); border:1px solid var(--line); border-radius:18px; padding:22px; box-shadow:0 20px 50px rgba(0,0,0,0.45); }
+  .modes { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px; }
+  .mode { padding:12px; border-radius:12px; border:1px solid var(--line); background:#020617; cursor:pointer; text-align:left; color:var(--text); }
+  .mode.active { border-color:var(--blue); background:rgba(56,189,248,0.08); }
+  .mode .t { font-size:13.5px; font-weight:700; display:flex; justify-content:space-between; align-items:center; }
+  .mode .s { font-size:11.5px; color:var(--muted); margin-top:4px; line-height:1.4; }
+  .badge-std { font-size:10px; padding:2px 6px; border-radius:6px; background:#14532d; color:#86efac; }
+  .badge-exp { font-size:10px; padding:2px 6px; border-radius:6px; background:#78350f; color:#fde68a; }
+  .drop { border:2px dashed #334155; border-radius:14px; padding:26px 16px; text-align:center; cursor:pointer; transition:.15s; background:#020617; margin-bottom:14px; }
+  .drop.over { border-color:var(--blue); background:rgba(56,189,248,0.08); }
+  .drop strong { color:#f8fafc; display:block; font-size:14.5px; }
+  .drop small { color:var(--muted); font-size:12px; }
+  .row { display:flex; gap:8px; margin-bottom:10px; }
+  input[type=password], input[type=text] { flex:1; padding:11px 12px; border-radius:10px; border:1px solid #334155; background:#020617; color:#f8fafc; font-size:14px; }
+  .btn { padding:11px 16px; border-radius:10px; border:1px solid #334155; background:#1e293b; color:#f8fafc; font-weight:600; font-size:13.5px; cursor:pointer; }
+  .btn-primary { background:#2563eb; border-color:#2563eb; }
+  .btn-green { background:#16a34a; border-color:#16a34a; }
+  .actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:14px 0; }
+  .meter { height:5px; border-radius:99px; background:#1e293b; overflow:hidden; margin-bottom:12px; }
+  .meter > div { height:100%; width:0%; transition:.2s; }
+  pre { margin:0; padding:12px; border-radius:10px; background:#020617; border:1px solid var(--line); color:#a7f3d0; font-size:12px; line-height:1.5; white-space:pre-wrap; word-break:break-word; min-height:70px; }
+  .foot { margin-top:14px; font-size:11.5px; color:#64748b; text-align:center; line-height:1.6; }
+  .foot a { color:var(--blue); text-decoration:none; }
+  @media (max-width:520px) { .modes, .actions { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="brand">CAISSA <span>Vault</span></div>
+    <span class="pill" id="offlineStatus">100% Local &bull; Zero Uploads</span>
+  </div>
+
+  <div class="card">
+    <div class="modes">
+      <button type="button" class="mode active" id="modeAes">
+        <div class="t">AES-256-GCM <span class="badge-std">STANDARD</span></div>
+        <div class="s">NIST standard (PBKDF2 600k + WebCrypto). Recommended for real sensitive files.</div>
+      </button>
+      <button type="button" class="mode" id="modeCaissa">
+        <div class="t">CAISSA-4096 SIV <span class="badge-exp">EXPERIMENTAL</span></div>
+        <div class="s">19 KB zero-import WASM. Nonce-misuse-resistant SIV (research/testing only).</div>
+      </button>
+    </div>
+
+    <div class="drop" id="dropZone">
+      <strong id="fileLabel">Drop any file here or click to select</strong>
+      <small>Encrypts any file into .cvault / .csiv — auto-detects engine on decrypt</small>
+      <input type="file" id="fileInput" hidden>
+    </div>
+
+    <div class="row">
+      <input type="password" id="pass" placeholder="Enter strong passphrase...">
+      <button type="button" class="btn" id="togglePass" title="Show/Hide">Show</button>
+      <button type="button" class="btn" id="genPass" title="Generate random passphrase">Generate</button>
+    </div>
+    <div class="meter"><div id="meterBar"></div></div>
+
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="encBtn">Encrypt &amp; Save</button>
+      <button type="button" class="btn btn-green" id="decBtn">Decrypt &amp; Verify</button>
+    </div>
+
+    <pre id="log">Ready. Files never leave your device RAM. Works completely offline once installed.</pre>
+  </div>
+
+  <div class="foot">
+    Built on <a href="./">CAISSA-2048 &amp; 4096</a> &bull;
+    <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk" target="_blank">Open Source SDK</a> &bull;
+    <a href="https://doi.org/10.5281/zenodo.25724626" target="_blank">Zenodo v2 DOI</a> &bull;
+    <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/blob/main/PRICING.md" target="_blank">Commercial License</a>
+  </div>
+</div>
+
+<script type="module">
+  import { loadCaissa4096Wasm } from './caissa4096_wasm.mjs';
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').then(() => {
+      document.getElementById('offlineStatus').textContent = 'Offline-Ready PWA \u2022 0 Uploads';
+    }).catch(() => {});
+  }
+
+  let engine = 'aes';
+  let selectedFile = null;
+  let caissaPromise = null;
+  const getCaissa = () => (caissaPromise ||= loadCaissa4096Wasm('./caissa4096_siv.wasm'));
+
+  const MAGIC_AES = new Uint8Array([0x43, 0x56, 0x41, 0x31]);       // "CVA1"
+  const MAGIC_SIV = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x31]); // "CSIV1"
+  const log = document.getElementById('log');
+  const passEl = document.getElementById('pass');
+  const meterBar = document.getElementById('meterBar');
+  const fileLabel = document.getElementById('fileLabel');
+  const fileInput = document.getElementById('fileInput');
+  const dropZone = document.getElementById('dropZone');
+
+  document.getElementById('modeAes').onclick = () => {
+    engine = 'aes';
+    document.getElementById('modeAes').classList.add('active');
+    document.getElementById('modeCaissa').classList.remove('active');
+  };
+  document.getElementById('modeCaissa').onclick = () => {
+    engine = 'caissa';
+    document.getElementById('modeCaissa').classList.add('active');
+    document.getElementById('modeAes').classList.remove('active');
+  };
+
+  dropZone.onclick = () => fileInput.click();
+  dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add('over'); };
+  dropZone.ondragleave = () => dropZone.classList.remove('over');
+  dropZone.ondrop = (e) => {
+    e.preventDefault(); dropZone.classList.remove('over');
+    if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+  };
+  fileInput.onchange = () => { if (fileInput.files[0]) setFile(fileInput.files[0]); };
+
+  function setFile(f) {
+    selectedFile = f;
+    fileLabel.textContent = `${f.name} (${(f.size / 1024).toFixed(1)} KB)`;
+  }
+
+  document.getElementById('togglePass').onclick = () => {
+    passEl.type = passEl.type === 'password' ? 'text' : 'password';
+    document.getElementById('togglePass').textContent = passEl.type === 'password' ? 'Show' : 'Hide';
+  };
+
+  document.getElementById('genPass').onclick = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_';
+    const r = crypto.getRandomValues(new Uint8Array(24));
+    passEl.value = Array.from(r, (b) => chars[b % chars.length]).join('');
+    passEl.type = 'text';
+    document.getElementById('togglePass').textContent = 'Hide';
+    updateMeter();
+  };
+
+  function updateMeter() {
+    const v = passEl.value;
+    let score = Math.min(100, v.length * 5);
+    if (/[A-Z]/.test(v) && /[a-z]/.test(v)) score = Math.min(100, score + 15);
+    if (/\d/.test(v) && /[^A-Za-z0-9]/.test(v)) score = Math.min(100, score + 15);
+    meterBar.style.width = (v.length ? score : 0) + '%';
+    meterBar.style.background = score < 45 ? '#ef4444' : score < 75 ? '#f59e0b' : '#22c55e';
+  }
+  passEl.oninput = updateMeter;
+
+  function saveBlob(bytes, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
+  async function deriveAesKey(pass, salt) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' },
+      base,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  document.getElementById('encBtn').onclick = async () => {
+    if (!selectedFile) { log.textContent = 'Select or drop a file first.'; return; }
+    const pw = passEl.value;
+    if (pw.length < 8) { log.textContent = 'Use a passphrase of at least 8 characters.'; return; }
+    try {
+      const t0 = performance.now();
+      const pt = new Uint8Array(await selectedFile.arrayBuffer());
+      const nameBytes = new TextEncoder().encode(selectedFile.name);
+
+      if (engine === 'aes') {
+        log.textContent = 'Deriving key (PBKDF2-SHA256 600,000 iterations) & encrypting...';
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const key = await deriveAesKey(pw, salt);
+        const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: nameBytes }, key, pt));
+        // CVA1(4) | nameLen(2 BE) | name | salt(16) | iv(12) | ct+tag
+        const out = new Uint8Array(4 + 2 + nameBytes.length + 16 + 12 + ct.length);
+        out.set(MAGIC_AES, 0);
+        out[4] = (nameBytes.length >> 8) & 255; out[5] = nameBytes.length & 255;
+        out.set(nameBytes, 6);
+        out.set(salt, 6 + nameBytes.length);
+        out.set(iv, 22 + nameBytes.length);
+        out.set(ct, 34 + nameBytes.length);
+        saveBlob(out, selectedFile.name + '.cvault');
+        log.textContent = `[PASS] Standard AES-256-GCM encrypted "${selectedFile.name}" (${pt.length} B) in ${(performance.now() - t0).toFixed(0)} ms.\nSaved: ${selectedFile.name}.cvault (0 bytes uploaded)`;
+      } else {
+        log.textContent = 'Running CAISSA-4096 SIV (19 KB zero-import WASM)...';
+        const caissa = await getCaissa();
+        const key = caissa.hash(new TextEncoder().encode(pw), 32);
+        const nonce = crypto.getRandomValues(new Uint8Array(16));
+        const enc = caissa.sivEncrypt(key, nonce, pt, nameBytes);
+        const out = new Uint8Array(5 + 2 + nameBytes.length + 16 + 32 + enc.ciphertext.length);
+        out.set(MAGIC_SIV, 0);
+        out[5] = (nameBytes.length >> 8) & 255; out[6] = nameBytes.length & 255;
+        out.set(nameBytes, 7);
+        out.set(enc.syntheticNonce, 7 + nameBytes.length);
+        out.set(enc.tag, 23 + nameBytes.length);
+        out.set(enc.ciphertext, 55 + nameBytes.length);
+        saveBlob(out, selectedFile.name + '.csiv');
+        log.textContent = `[PASS] CAISSA-4096 SIV (Experimental WASM) encrypted "${selectedFile.name}" (${pt.length} B) in ${(performance.now() - t0).toFixed(0)} ms.\nSaved: ${selectedFile.name}.csiv (0 bytes uploaded)`;
+      }
+    } catch (e) {
+      log.textContent = '[ERROR] ' + e.message;
+    }
+  };
+
+  document.getElementById('decBtn').onclick = async () => {
+    if (!selectedFile) { log.textContent = 'Select or drop a .cvault or .csiv file first.'; return; }
+    const pw = passEl.value;
+    if (!pw) { log.textContent = 'Enter the passphrase used to encrypt this file.'; return; }
+    try {
+      const t0 = performance.now();
+      const raw = new Uint8Array(await selectedFile.arrayBuffer());
+
+      if (raw.length >= 34 && MAGIC_AES.every((v, i) => raw[i] === v)) {
+        log.textContent = 'Detected Standard AES-256-GCM (.cvault). Verifying & decrypting...';
+        const nLen = (raw[4] << 8) | raw[5];
+        const nameBytes = raw.slice(6, 6 + nLen);
+        const origName = new TextDecoder().decode(nameBytes);
+        const salt = raw.slice(6 + nLen, 22 + nLen);
+        const iv = raw.slice(22 + nLen, 34 + nLen);
+        const ct = raw.slice(34 + nLen);
+        const key = await deriveAesKey(pw, salt);
+        const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: nameBytes }, key, ct));
+        saveBlob(pt, origName);
+        log.textContent = `[PASS] AES-256-GCM authenticated & decrypted "${origName}" (${pt.length} B) in ${(performance.now() - t0).toFixed(0)} ms.`;
+      } else if (raw.length >= 55 && MAGIC_SIV.every((v, i) => raw[i] === v)) {
+        log.textContent = 'Detected CAISSA-4096 SIV (.csiv). Verifying 256-bit tag...';
+        const caissa = await getCaissa();
+        const nLen = (raw[5] << 8) | raw[6];
+        const nameBytes = raw.slice(7, 7 + nLen);
+        const origName = new TextDecoder().decode(nameBytes);
+        const syn = raw.slice(7 + nLen, 23 + nLen);
+        const tag = raw.slice(23 + nLen, 55 + nLen);
+        const ct = raw.slice(55 + nLen);
+        const key = caissa.hash(new TextEncoder().encode(pw), 32);
+        const pt = caissa.sivDecrypt(key, syn, ct, tag, nameBytes);
+        if (!pt) { log.textContent = '[REJECTED] Wrong passphrase OR tampered file!'; return; }
+        saveBlob(pt, origName);
+        log.textContent = `[PASS] CAISSA-4096 SIV verified & decrypted "${origName}" (${pt.length} B) in ${(performance.now() - t0).toFixed(0)} ms.`;
+      } else {
+        log.textContent = '[REJECTED] Unknown file format (expected .cvault or .csiv).';
+      }
+    } catch {
+      log.textContent = '[REJECTED] Authentication failed! Wrong passphrase OR tampered file.';
+    }
+  };
+</script>
+</body>
+</html>
