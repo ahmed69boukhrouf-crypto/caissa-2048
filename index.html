@@ -227,25 +227,26 @@
       CAISSA<span style="color:var(--dim);font-weight:400">/2048</span>
     </div>
     <div class="nav-links">
+      <a href="./vault.html" style="color:var(--cyan);font-weight:600;">CAISSA Vault</a>
+      <a href="#products">Products</a>
       <a href="#architecture">Architecture</a>
       <a href="#verification">Verification</a>
-      <a href="#comparison">Comparison</a>
-      <a href="#acquire" class="nav-cta">Licensing &amp; Acquisition</a>
+      <a href="#acquire" class="nav-cta">Licensing</a>
     </div>
   </nav>
 
   <section class="hero">
     <div>
-      <div class="eyebrow"><span class="dot"></span> 100% ORIGINAL &bull; DOI: 10.5281/zenodo.25717215 &bull; 1.63 GB/s</div>
+      <div class="eyebrow"><span class="dot"></span> 100% ORIGINAL &bull; DOI: 10.5281/zenodo.25724626 &bull; 1 TB PRACTRAND PASS</div>
       <h1>Toroidal ARX–&chi; Cryptography, <span>Zero Borrowed Primitives.</span></h1>
       <p class="hero-desc">
-        <strong>CAISSA-2048 &amp; CAISSA-4096 Pure</strong> is a 100% original symmetric cryptographic suite derived from a single 8&times;8 bijective toroidal permutation (orthogonal rank/file ARX, wrapped (+1,+1) diagonal mixing, non-local (+2,+1) diffusion, bijective &chi;<sub>5+3</sub> nonlinearity, and prime-root NUMS constants). AEAD, SIV, Sponge Hashing, and 64 MB Memory-Hard KDF — all from one original core, reaching <strong>1,631 MB/s</strong> in pure C99 AVX2.
+        <strong>CAISSA-2048 &amp; CAISSA-4096 Pure</strong> powers both <strong>CAISSA Vault</strong> (a 100% offline, zero-upload encryptor for individuals) and a <strong>19 KB zero-import WASM &amp; C99/Rust SDK</strong> for developers — built on an original 8&times;8 bijective toroidal permutation reaching <strong>1,631 MB/s</strong> in AVX2 and passing <strong>1 TB PractRand v0.95 (0 anomalies)</strong>.
       </p>
       <div class="actions">
-        <a class="btn btn-primary" href="#acquire">Inquire for Acquisition / NDA</a>
-        <a class="btn btn-secondary" href="https://doi.org/10.5281/zenodo.25717215" target="_blank" rel="noopener">Whitepaper (DOI)</a>
+        <a class="btn btn-primary" href="./vault.html">Launch CAISSA Vault (Free)</a>
+        <a class="btn btn-secondary" href="https://doi.org/10.5281/zenodo.25724626" target="_blank" rel="noopener">Whitepaper v2 (DOI)</a>
         <a class="btn btn-secondary" href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk" target="_blank" rel="noopener">SDK (GitHub)</a>
-        <a class="btn btn-secondary" href="#verification">Inspect 256 GB Audit</a>
+        <a class="btn btn-secondary" href="#verification">1 TB Audit &amp; OpenSSF</a>
       </div>
     </div>
 
@@ -264,11 +265,39 @@
   </section>
 
   <div class="metrics">
-    <div class="metric"><div class="metric-val">4096-bit</div><div class="metric-lbl">Bijective 8&times;8 Pure State (2048b Cap.)</div></div>
+    <div class="metric"><div class="metric-val">1 TB / 0</div><div class="metric-lbl">PractRand v0.95 (397 Tests, 0 Anomalies)</div></div>
+    <div class="metric"><div class="metric-val">19 KB</div><div class="metric-lbl">Zero-Import WASM + AVX2 / AVX-512 / NEON</div></div>
     <div class="metric"><div class="metric-val">1.63 GB/s</div><div class="metric-lbl">Pure C99 AVX2 + OpenMP (4 vCPU, 8r)</div></div>
-    <div class="metric"><div class="metric-val">256 GB / 0</div><div class="metric-lbl">PractRand v0.95 (369 Tests, 0 Anomalies)</div></div>
-    <div class="metric"><div class="metric-val">64 / 64</div><div class="metric-lbl">Full-State Avalanche at Round 1</div></div>
+    <div class="metric"><div class="metric-val">5.6 / 10</div><div class="metric-lbl">Live OpenSSF Scorecard &bull; Valgrind CT</div></div>
   </div>
+
+  <section id="products" class="block">
+    <div class="sec-tag">Two Ways to Use CAISSA</div>
+    <h2>Protect Your Files Before They Touch Any Cloud.</h2>
+    <p class="sec-sub">Encrypt personal documents, photos, and backups locally before uploading to Google Drive, OneDrive, iCloud, Dropbox, or USB &mdash; or embed the 19 KB SDK directly into your software.</p>
+    <div class="split" style="grid-template-columns:1fr 1fr;gap:20px;">
+      <div class="card" style="padding:28px;border-color:rgba(56,189,248,0.38);background:linear-gradient(180deg,rgba(56,189,248,0.06),var(--surface));">
+        <div class="card-k" style="color:var(--emerald);">FOR INDIVIDUALS &bull; FREE OFFLINE PWA</div>
+        <h3 style="font-size:1.35rem;margin-bottom:10px;">CAISSA Vault</h3>
+        <div style="font-family:var(--mono);font-size:0.75rem;color:var(--cyan);background:#080b12;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:14px;">Your Device &rarr; CAISSA Hybrid Lock &rarr; Any Cloud / USB</div>
+        <p style="margin-bottom:16px;line-height:1.6;">Zero-upload file encryptor for Desktop, Android &amp; iOS (no $19.99 mobile paywall). Features <strong>CAISSA Hybrid</strong> (CAISSA-4096 SIV + AES-256 cascade), <strong>Direct-to-Disk</strong> zero-RAM streaming, multi-file batch queues, <strong>Shamir 2-of-3</strong> key split, container <strong>Inspect</strong>, and pinned WASM SHA-256 verification.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a class="btn btn-primary" href="./vault.html">Launch CAISSA Vault Free</a>
+          <a class="btn btn-secondary" href="#wasm-siv-vault">Nonce-Reuse Lab</a>
+        </div>
+      </div>
+      <div class="card" style="padding:28px;">
+        <div class="card-k">FOR DEVELOPERS &amp; TEAMS &bull; DUAL-LICENSED SDK</div>
+        <h3 style="font-size:1.35rem;margin-bottom:10px;">CAISSA-4096 Pure SDK</h3>
+        <div style="font-family:var(--mono);font-size:0.75rem;color:var(--muted);background:#080b12;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:14px;">npm / crates.io / C99 &rarr; 19 KB WASM &rarr; AVX2 / NEON</div>
+        <p style="margin-bottom:16px;line-height:1.6;">Drop-in C99 headers, Rust crate (<code>caissa-2048</code>), and npm package with <code>AVX-512</code>, <code>AVX2</code>, <code>ARM64 NEON</code>, and freestanding <code>wasm32</code> verified bit-for-bit identical. Includes compiler-barrier CT, zero-escape in-WASM KDF, OSS-Fuzz harness, and commercial licensing.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a class="btn btn-secondary" href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk" target="_blank" rel="noopener">Explore SDK (GitHub)</a>
+          <a class="btn btn-secondary" href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/blob/main/PRICING.md" target="_blank" rel="noopener">Commercial License</a>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <section id="architecture" class="block">
     <div class="sec-tag">100% Self-Contained Architecture</div>
@@ -383,7 +412,7 @@ length= 64 gigabytes (2^36 bytes), time= 887s
   <section id="sandbox" class="block">
     <div class="sec-tag">Live In-Browser Verification (100% Client-Side, Zero Servers)</div>
     <h2>Test CAISSA-2048 Pure v2.1 Live &amp; Verify Zenodo KAT Vectors</h2>
-    <p class="sec-sub">Runs the exact 12-round 8&times;8 toroidal ARX&ndash;&chi;<sub>5+3</sub> permutation natively in your browser. Verify our official Zenodo DOI (<code>10.5281/zenodo.25717215</code>) test vectors bit-for-bit or hash any custom input live.</p>
+    <p class="sec-sub">Runs the exact 12-round 8&times;8 toroidal ARX&ndash;&chi;<sub>5+3</sub> permutation natively in your browser. Verify our official Zenodo DOI (<code>10.5281/zenodo.25724626</code>) test vectors bit-for-bit or hash any custom input live.</p>
     <div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:22px;display:grid;gap:14px">
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <input id="sbInput" type="text" value="CAISSA-2048 Pure v2.1" placeholder="Type any message to hash with CaissaHash-256..." style="flex:1;min-width:240px;background:#0a0e17;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:11px 14px;font-family:var(--mono);font-size:13px">
@@ -407,7 +436,7 @@ length= 64 gigabytes (2^36 bytes), time= 887s
         <a class="btn btn-primary" href="mailto:ahmed69boukhrouf@gmail.com?subject=CAISSA-2048%20Pure%20%E2%80%94%20IP%20Acquisition%20%2F%20NDA">Request NDA &amp; Whitepaper</a>
         <a class="btn btn-secondary" href="mailto:ahmed69boukhrouf@gmail.com?subject=CAISSA-2048%20Pure%20%E2%80%94%20Cryptanalysis%20Challenge">Submit Challenge Finding</a>
       </div>
-      <div class="email-line">OFFICIAL WHITEPAPER DOI &mdash; <a href="https://doi.org/10.5281/zenodo.25717215" target="_blank" rel="noopener" style="color:var(--cyan)"><strong>10.5281/zenodo.25717215</strong></a> &nbsp;&bull;&nbsp; DIRECT CONTACT &mdash; <strong>ahmed69boukhrouf@gmail.com</strong></div>
+      <div class="email-line">OFFICIAL WHITEPAPER DOI &mdash; <a href="https://doi.org/10.5281/zenodo.25724626" target="_blank" rel="noopener" style="color:var(--cyan)"><strong>10.5281/zenodo.25724626</strong></a> &nbsp;&bull;&nbsp; DIRECT CONTACT &mdash; <strong>ahmed69boukhrouf@gmail.com</strong></div>
     </div>
   </section>
 
