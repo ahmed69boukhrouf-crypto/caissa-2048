@@ -129,6 +129,11 @@
       </div>
     </div>
     <div class="header-right">
+      <select id="langSel" aria-label="Language" style="background:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:8px;padding:5px 8px;font-size:11.5px;font-weight:600;cursor:pointer;">
+        <option value="en">EN</option>
+        <option value="fr">FR</option>
+        <option value="ar">العربية</option>
+      </select>
       <button type="button" class="btn btn-sm" id="lockBtn" title="Clear passphrase, shares & clipboard">Lock &amp; Wipe</button>
       <button type="button" class="install-btn" id="installBtn">Install App</button>
       <span class="status-pill"><span class="dot"></span><span id="offlineStatus">Local Only</span></span>
@@ -351,6 +356,69 @@
       document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
     };
   });
+
+  // Instant EN / FR / AR Language Switcher (with RTL for Arabic)
+  const I18N = {
+    en: {
+      dir: 'ltr', tabs: ['Vault', 'Share (PK)', 'Decoy', 'Key Split', 'Audit'],
+      lock: 'Lock & Wipe', drop: 'Select or drop one or multiple files',
+      passPh: 'Enter strong passphrase (min 8 chars)...',
+      enc: 'Encrypt File(s)', dec: 'Decrypt & Verify',
+      encF: 'Encrypt Folder (Cloud Sync Vault)', decF: 'Decrypt Entire Folder',
+      cap: 'Export Self-Decrypting Offline Capsule (.html — Zero-App Share)',
+      gen: 'Generate', copy: 'Copy (30s)', rec: 'Recovery Card',
+      sign: 'Sign File Proof-of-Origin (.json)', verP: 'Verify Proof Certificate'
+    },
+    fr: {
+      dir: 'ltr', tabs: ['Coffre', 'Partage (PK)', 'Leurre', 'Partage Clé', 'Audit'],
+      lock: 'Verrouiller', drop: 'Sélectionnez ou déposez un ou plusieurs fichiers',
+      passPh: 'Entrez une phrase secrète forte (min 8 car.)...',
+      enc: 'Chiffrer Fichier(s)', dec: 'Déchiffrer & Vérifier',
+      encF: 'Chiffrer Dossier (Synchro Cloud)', decF: 'Déchiffrer tout le Dossier',
+      cap: 'Exporter Capsule Auto-Déchiffrante (.html — Sans App)',
+      gen: 'Générer', copy: 'Copier (30s)', rec: 'Carte Secours',
+      sign: 'Signer Preuve d’Origine (.json)', verP: 'Vérifier Certificat'
+    },
+    ar: {
+      dir: 'rtl', tabs: ['الخزينة', 'مشاركة (PK)', 'تمويه', 'تقسيم المفتاح', 'التدقيق'],
+      lock: 'قفل ومسح', drop: 'اختر أو اسحب ملفاً أو عدة ملفات هنا',
+      passPh: 'أدخل كلمة سر قوية (8 أحرف على الأقل)...',
+      enc: 'تشفير الملفات', dec: 'فك التشفير والتحقق',
+      encF: 'تشفير مجلد كامل (مزامنة سحابية)', decF: 'فك تشفير مجلد كامل',
+      cap: 'تصدير كبسولة ذاتية الفك (.html — تفتح بلا تطبيق وبلا أنترنت)',
+      gen: 'توليد', copy: 'نسخ (30ث)', rec: 'بطاقة استرجاع',
+      sign: 'توقيع شهادة إثبات الملكية (.json)', verP: 'التحقق من الشهادة'
+    }
+  };
+  const langSel = document.getElementById('langSel');
+  function applyLang(code) {
+    const t = I18N[code] || I18N.en;
+    document.documentElement.dir = t.dir;
+    document.documentElement.lang = code;
+    const tabEls = document.querySelectorAll('.tab');
+    t.tabs.forEach((lbl, i) => { if (tabEls[i]) tabEls[i].textContent = lbl; });
+    document.getElementById('lockBtn').textContent = t.lock;
+    if (!selectedFiles.length) document.getElementById('fileLabel').textContent = t.drop;
+    document.getElementById('pass').placeholder = t.passPh;
+    document.getElementById('encBtn').textContent = t.enc;
+    document.getElementById('decBtn').textContent = t.dec;
+    document.getElementById('encFolderBtn').textContent = t.encF;
+    document.getElementById('decFolderBtn').textContent = t.decF;
+    document.getElementById('capsuleBtn').textContent = t.cap;
+    document.getElementById('genPass').textContent = t.gen;
+    document.getElementById('copyPass').textContent = t.copy;
+    document.getElementById('recoveryBtn').textContent = t.rec;
+    document.getElementById('signProofBtn').textContent = t.sign;
+    document.getElementById('verifyProofBtn').textContent = t.verP;
+    try { localStorage.setItem('caissa_lang', code); } catch {}
+  }
+  langSel.onchange = () => applyLang(langSel.value);
+  setTimeout(() => {
+    try {
+      const saved = localStorage.getItem('caissa_lang');
+      if (saved && I18N[saved]) { langSel.value = saved; applyLang(saved); }
+    } catch {}
+  }, 0);
 
   let engine = 'hybrid';
   let selectedFiles = [];
