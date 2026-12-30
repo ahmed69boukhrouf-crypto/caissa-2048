@@ -1,4 +1,4 @@
-const CACHE = 'caissa-vault-v14';
+const CACHE = 'caissa-vault-v15';
 const ASSETS = [
   './vault.html',
   './manifest.json',
@@ -17,6 +17,15 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// Network-first so updates appear immediately online, with full offline cache fallback
 self.addEventListener('fetch', (e) => {
-  e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request)));
+  e.respondWith(
+    fetch(e.request).then((res) => {
+      if (res && res.status === 200 && e.request.method === 'GET') {
+        const clone = res.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, clone)).catch(() => {});
+      }
+      return res;
+    }).catch(() => caches.match(e.request))
+  );
 });
