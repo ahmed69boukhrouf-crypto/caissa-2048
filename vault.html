@@ -165,9 +165,9 @@
       <div class="drop-icon">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
       </div>
-      <div class="drop-title" id="fileLabel">Select or drop a file</div>
-      <div class="drop-sub">Encrypts into .caissa / .csiv &bull; Auto-detects all CAISSA formats on decrypt</div>
-      <input type="file" id="fileInput" hidden>
+      <div class="drop-title" id="fileLabel">Select or drop one or multiple files</div>
+      <div class="drop-sub" id="fileSub">Supports batch queues &amp; direct-to-disk streaming &bull; Auto-detects .caissa / .csiv / .cvault</div>
+      <input type="file" id="fileInput" multiple hidden>
     </div>
 
     <div class="section-label">Passphrase</div>
@@ -178,7 +178,10 @@
     </div>
     <div class="meter"><div id="meterBar"></div></div>
     <div class="helper-bar">
-      <span>Zero-knowledge: passphrases never leave this device.</span>
+      <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);">
+        <input type="checkbox" id="directDisk" checked style="accent-color:#38bdf8;">
+        <span id="diskLabel">Direct-to-disk stream (zero-RAM for large files)</span>
+      </label>
       <div class="helper-actions">
         <button type="button" class="btn btn-sm" id="copyPass">Copy</button>
         <button type="button" class="btn btn-sm" id="recoveryBtn">Recovery Card</button>
@@ -284,7 +287,7 @@
   });
 
   let engine = 'hybrid';
-  let selectedFile = null;
+  let selectedFiles = [];
   let caissaPromise = null;
   const EXPECTED_WASM_SHA256 = 'd75e4e9e300117ce67c8b08ef8fa7a6f046c8d87d484fed5f24e05f7ef58751a';
   const CHUNK_SZ = 4 * 1024 * 1024;
@@ -300,8 +303,16 @@
   const progWrap = document.getElementById('progWrap');
   const progBar = document.getElementById('progBar');
   const fileLabel = document.getElementById('fileLabel');
+  const fileSub = document.getElementById('fileSub');
   const fileInput = document.getElementById('fileInput');
   const dropZone = document.getElementById('dropZone');
+  const directDiskEl = document.getElementById('directDisk');
+  const hasFsAccess = typeof window.showSaveFilePicker === 'function';
+  if (!hasFsAccess) {
+    directDiskEl.checked = false;
+    directDiskEl.disabled = true;
+    document.getElementById('diskLabel').textContent = 'Streaming chunks (standard browser download)';
+  }
 
   function setStatus(el, text, kind = '') {
     el.textContent = text;
@@ -347,14 +358,26 @@
   dropZone.ondragleave = () => dropZone.classList.remove('over');
   dropZone.ondrop = (e) => {
     e.preventDefault(); dropZone.classList.remove('over');
-    if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+    if (e.dataTransfer.files.length) setFiles(Array.from(e.dataTransfer.files));
   };
-  fileInput.onchange = () => { if (fileInput.files[0]) setFile(fileInput.files[0]); };
+  fileInput.onchange = () => { if (fileInput.files.length) setFiles(Array.from(fileInput.files)); };
 
-  function setFile(f) {
-    selectedFile = f;
-    const sz = f.size >= 1048576 ? (f.size / 1048576).toFixed(2) + ' MB' : (f.size / 1024).toFixed(1) + ' KB';
-    fileLabel.textContent = `${f.name} (${sz})`;
+  function fmtSize(n) {
+    if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+    if (n >= 1048576) return (n / 1048576).toFixed(2) + ' MB';
+    return (n / 1024).toFixed(1) + ' KB';
+  }
+  function setFiles(list) {
+    selectedFiles = list;
+    if (list.length === 1) {
+      fileLabel.textContent = `${list[0].name} (${fmtSize(list[0].size)})`;
+      fileSub.textContent = 'Ready for direct-to-disk streaming or decrypt auto-detection';
+    } else {
+      const total = list.reduce((a, f) => a + f.size, 0);
+      const preview = list.slice(0, 3).map((f) => f.name).join(', ') + (list.length > 3 ? ` +${list.length - 3} more` : '');
+      fileLabel.textContent = `${list.length} files queued (${fmtSize(total)})`;
+      fileSub.textContent = preview;
+    }
   }
 
   document.getElementById('togglePass').onclick = () => {
@@ -379,7 +402,7 @@
 
   document.getElementById('recoveryBtn').onclick = () => {
     if (!passEl.value) { setStatus(log, 'Enter or generate a passphrase first.', 'err'); return; }
-    const fname = selectedFile ? selectedFile.name : '(not selected yet)';
+    const fname = selectedFiles.length === 1 ? selectedFiles[0].name : (selectedFiles.length > 1 ? `${selectedFiles.length} batch files` : '(not selected yet)');
     const card = [
       '=== CAISSA VAULT — OFFLINE RECOVERY CARD ===',
       'Keep this file offline and secure. Lost passphrases cannot be reset.',
@@ -411,6 +434,30 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
+  async function openOutputSink(outName, dirHandle) {
+    if (dirHandle) {
+      const fh = await dirHandle.getFileHandle(outName, { create: true });
+      const w = await fh.createWritable();
+      return { write: (u8) => w.write(u8), close: () => w.close(), abort: () => w.abort(), disk: true };
+    }
+    if (directDiskEl.checked && hasFsAccess) {
+      try {
+        const fh = await window.showSaveFilePicker({ suggestedName: outName });
+        const w = await fh.createWritable();
+        return { write: (u8) => w.write(u8), close: () => w.close(), abort: () => w.abort(), disk: true };
+      } catch (e) {
+        if (e.name === 'AbortError') throw new Error('Cancelled by user');
+      }
+    }
+    const parts = [];
+    return {
+      write: async (u8) => { parts.push(u8); },
+      close: async () => { saveBlob(parts, outName); },
+      abort: async () => { parts.length = 0; },
+      disk: false
+    };
+  }
+
   async function deriveBits(pass, salt, bitLen) {
     const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
     return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base, bitLen));
@@ -434,19 +481,13 @@
     return aad;
   }
 
-  // ENCRYPT
-  document.getElementById('encBtn').onclick = async () => {
-    if (!selectedFile) { setStatus(log, 'Select or drop a file first.', 'err'); return; }
-    const pw = passEl.value;
-    if (pw.length < 8) { setStatus(log, 'Use a passphrase of at least 8 characters.', 'err'); return; }
+  async function encryptOneFile(file, pw, dirHandle, idxLabel) {
+    const nameBytes = new TextEncoder().encode(file.name);
+    const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SZ));
+    const outExt = engine === 'hybrid' ? '.caissa' : '.csiv';
+    const sink = await openOutputSink(file.name + outExt, dirHandle);
     try {
-      const t0 = performance.now();
-      const nameBytes = new TextEncoder().encode(selectedFile.name);
-      const totalChunks = Math.max(1, Math.ceil(selectedFile.size / CHUNK_SZ));
-
       if (engine === 'hybrid') {
-        setStatus(log, 'Deriving dual independent keys (PBKDF2-600k) & running CAISSA Hybrid...');
-        setProgress(5);
         const salt = crypto.getRandomValues(new Uint8Array(16));
         const baseIv = crypto.getRandomValues(new Uint8Array(12));
         const raw64 = await deriveBits(pw, salt, 512);
@@ -455,7 +496,6 @@
         raw64.fill(0);
         try {
           const caissa = await getCaissa();
-          // CHYB1(5) | nameLen(2) | name | salt(16) | baseIv(12) | chunkCount(4)
           const hdr = new Uint8Array(5 + 2 + nameBytes.length + 16 + 12 + 4);
           hdr.set(MAGIC_HYB1, 0);
           hdr[5] = (nameBytes.length >> 8) & 255; hdr[6] = nameBytes.length & 255;
@@ -463,10 +503,10 @@
           hdr.set(salt, 7 + nameBytes.length);
           hdr.set(baseIv, 23 + nameBytes.length);
           new DataView(hdr.buffer).setUint32(35 + nameBytes.length, totalChunks);
+          await sink.write(hdr);
 
-          const parts = [hdr];
           for (let i = 0; i < totalChunks; i++) {
-            const pt = new Uint8Array(await selectedFile.slice(i * CHUNK_SZ, Math.min(selectedFile.size, (i + 1) * CHUNK_SZ)).arrayBuffer());
+            const pt = new Uint8Array(await file.slice(i * CHUNK_SZ, Math.min(file.size, (i + 1) * CHUNK_SZ)).arrayBuffer());
             const aad = chunkAad(nameBytes, i, i === totalChunks - 1);
             const enc = caissa.sivEncrypt(keyCaissa, crypto.getRandomValues(new Uint8Array(16)), pt, aad);
             const inner = new Uint8Array(48 + enc.ciphertext.length);
@@ -476,16 +516,13 @@
             const outer = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: aad }, keyAes, inner));
             const lenBuf = new Uint8Array(4);
             new DataView(lenBuf.buffer).setUint32(0, outer.length);
-            parts.push(lenBuf, outer);
-            setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
+            await sink.write(lenBuf);
+            await sink.write(outer);
+            setProgress(Math.round(((i + 1) / totalChunks) * 100));
+            setStatus(log, `${idxLabel}Streaming "${file.name}" (${i + 1}/${totalChunks} chunks${sink.disk ? ', direct-to-disk' : ''})...`);
           }
-          saveBlob(parts, selectedFile.name + '.caissa');
-          setStatus(log, `CAISSA Hybrid encrypted "${selectedFile.name}" (${selectedFile.size} B, ${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) in ${(performance.now() - t0).toFixed(0)} ms.\nSaved: ${selectedFile.name}.caissa`, 'ok');
-          setTimeout(() => setProgress(-1), 1500);
         } finally { keyCaissa.fill(0); }
       } else {
-        setStatus(log, 'Deriving key (PBKDF2-600k) & running CAISSA-4096 Pure SIV...');
-        setProgress(5);
         const salt = crypto.getRandomValues(new Uint8Array(16));
         const key = await deriveBits(pw, salt, 256);
         try {
@@ -496,157 +533,225 @@
           hdr.set(nameBytes, 7);
           hdr.set(salt, 7 + nameBytes.length);
           new DataView(hdr.buffer).setUint32(23 + nameBytes.length, totalChunks);
+          await sink.write(hdr);
 
-          const parts = [hdr];
           for (let i = 0; i < totalChunks; i++) {
-            const pt = new Uint8Array(await selectedFile.slice(i * CHUNK_SZ, Math.min(selectedFile.size, (i + 1) * CHUNK_SZ)).arrayBuffer());
+            const pt = new Uint8Array(await file.slice(i * CHUNK_SZ, Math.min(file.size, (i + 1) * CHUNK_SZ)).arrayBuffer());
             const aad = chunkAad(nameBytes, i, i === totalChunks - 1);
             const enc = caissa.sivEncrypt(key, crypto.getRandomValues(new Uint8Array(16)), pt, aad);
             const lenBuf = new Uint8Array(4);
             new DataView(lenBuf.buffer).setUint32(0, enc.ciphertext.length);
-            parts.push(lenBuf, enc.syntheticNonce, enc.tag, enc.ciphertext);
-            setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
+            await sink.write(lenBuf);
+            await sink.write(enc.syntheticNonce);
+            await sink.write(enc.tag);
+            await sink.write(enc.ciphertext);
+            setProgress(Math.round(((i + 1) / totalChunks) * 100));
+            setStatus(log, `${idxLabel}Streaming "${file.name}" (${i + 1}/${totalChunks} chunks${sink.disk ? ', direct-to-disk' : ''})...`);
           }
-          saveBlob(parts, selectedFile.name + '.csiv');
-          setStatus(log, `CAISSA-4096 Pure SIV encrypted "${selectedFile.name}" (${selectedFile.size} B, ${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) in ${(performance.now() - t0).toFixed(0)} ms.\nSaved: ${selectedFile.name}.csiv`, 'ok');
-          setTimeout(() => setProgress(-1), 1500);
         } finally { key.fill(0); }
       }
+      await sink.close();
+      return { bytes: file.size, chunks: totalChunks, disk: sink.disk, outName: file.name + outExt };
+    } catch (e) {
+      await sink.abort().catch(() => {});
+      throw e;
+    }
+  }
+
+  // ENCRYPT (single or batch, direct-to-disk streaming when supported)
+  document.getElementById('encBtn').onclick = async () => {
+    if (!selectedFiles.length) { setStatus(log, 'Select or drop one or more files first.', 'err'); return; }
+    const pw = passEl.value;
+    if (pw.length < 8) { setStatus(log, 'Use a passphrase of at least 8 characters.', 'err'); return; }
+    try {
+      const t0 = performance.now();
+      let dirHandle = null;
+      if (selectedFiles.length > 1 && directDiskEl.checked && typeof window.showDirectoryPicker === 'function') {
+        try { dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' }); }
+        catch (e) { if (e.name === 'AbortError') return; }
+      }
+      let totalBytes = 0, usedDisk = false, lastOut = '';
+      for (let idx = 0; idx < selectedFiles.length; idx++) {
+        const f = selectedFiles[idx];
+        const lbl = selectedFiles.length > 1 ? `[${idx + 1}/${selectedFiles.length}] ` : '';
+        setStatus(log, `${lbl}Deriving keys (PBKDF2-600k) for "${f.name}"...`);
+        setProgress(5);
+        const r = await encryptOneFile(f, pw, dirHandle, lbl);
+        totalBytes += r.bytes; usedDisk ||= r.disk; lastOut = r.outName;
+      }
+      const modeName = engine === 'hybrid' ? 'CAISSA Hybrid' : 'CAISSA-4096 Pure SIV';
+      const diskNote = usedDisk ? ' (direct-to-disk, zero-RAM)' : '';
+      if (selectedFiles.length === 1) {
+        setStatus(log, `${modeName} encrypted "${selectedFiles[0].name}" (${fmtSize(totalBytes)}) in ${(performance.now() - t0).toFixed(0)} ms${diskNote}.\nSaved: ${lastOut}`, 'ok');
+      } else {
+        setStatus(log, `${modeName} batch-encrypted ${selectedFiles.length}/${selectedFiles.length} files (${fmtSize(totalBytes)}) in ${(performance.now() - t0).toFixed(0)} ms${diskNote}.`, 'ok');
+      }
+      setTimeout(() => setProgress(-1), 1500);
     } catch (e) {
       setProgress(-1);
       setStatus(log, 'Encryption failed: ' + e.message, 'err');
     }
   };
 
-  // DECRYPT (supports CHYB1, CSIV2, CSIV1, CVA2, CVA1)
-  document.getElementById('decBtn').onclick = async () => {
-    if (!selectedFile) { setStatus(log, 'Select or drop an encrypted file first.', 'err'); return; }
-    const pw = passEl.value;
-    if (!pw) { setStatus(log, 'Enter the passphrase used to encrypt this file.', 'err'); return; }
-    try {
-      const t0 = performance.now();
-      const head = new Uint8Array(await selectedFile.slice(0, 7).arrayBuffer());
-
-      if (selectedFile.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
-        setStatus(log, 'Detected CAISSA Hybrid (CHYB1). Verifying dual layers & decrypting...');
-        setProgress(5);
-        const nLen = (head[5] << 8) | head[6];
-        const hdr = new Uint8Array(await selectedFile.slice(0, 39 + nLen).arrayBuffer());
-        const nameBytes = hdr.slice(7, 7 + nLen);
-        const origName = new TextDecoder().decode(nameBytes);
-        const salt = hdr.slice(7 + nLen, 23 + nLen);
-        const baseIv = hdr.slice(23 + nLen, 35 + nLen);
-        const totalChunks = new DataView(hdr.buffer).getUint32(35 + nLen);
-        const raw64 = await deriveBits(pw, salt, 512);
-        const keyCaissa = raw64.slice(0, 32);
-        const keyAes = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['decrypt']);
-        raw64.fill(0);
-        try {
-          const caissa = await getCaissa();
-          let pos = 39 + nLen, totalPt = 0;
-          const parts = [];
-          for (let i = 0; i < totalChunks; i++) {
-            const lenB = new Uint8Array(await selectedFile.slice(pos, pos + 4).arrayBuffer());
-            const outerLen = new DataView(lenB.buffer).getUint32(0);
-            pos += 4;
-            const outer = new Uint8Array(await selectedFile.slice(pos, pos + outerLen).arrayBuffer());
-            pos += outerLen;
-            const aad = chunkAad(nameBytes, i, i === totalChunks - 1);
-            const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: aad }, keyAes, outer));
-            const pt = caissa.sivDecrypt(keyCaissa, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), aad);
-            if (!pt) throw new Error('Inner SIV verification failed');
-            totalPt += pt.length;
-            parts.push(pt);
-            setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
-          }
-          if (pos !== selectedFile.size) throw new Error('Trailing bytes');
-          saveBlob(parts, origName);
-          setStatus(log, `CAISSA Hybrid verified both layers (${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) & decrypted "${origName}" (${totalPt} B) in ${(performance.now() - t0).toFixed(0)} ms.`, 'ok');
-          setTimeout(() => setProgress(-1), 1500);
-        } finally { keyCaissa.fill(0); }
-      } else if (selectedFile.size >= 27 && MAGIC_SIV2.every((v, i) => head[i] === v)) {
-        setStatus(log, 'Detected CAISSA-4096 Pure Stream (CSIV2). Verifying & decrypting...');
-        setProgress(5);
-        const nLen = (head[5] << 8) | head[6];
-        const hdr = new Uint8Array(await selectedFile.slice(0, 27 + nLen).arrayBuffer());
-        const nameBytes = hdr.slice(7, 7 + nLen);
-        const origName = new TextDecoder().decode(nameBytes);
-        const salt = hdr.slice(7 + nLen, 23 + nLen);
-        const totalChunks = new DataView(hdr.buffer).getUint32(23 + nLen);
-        const key = await deriveBits(pw, salt, 256);
-        try {
-          const caissa = await getCaissa();
-          let pos = 27 + nLen, totalPt = 0;
-          const parts = [];
-          for (let i = 0; i < totalChunks; i++) {
-            const meta = new Uint8Array(await selectedFile.slice(pos, pos + 52).arrayBuffer());
-            if (meta.length !== 52) throw new Error('Truncated');
-            const ctLen = new DataView(meta.buffer).getUint32(0);
-            pos += 52;
-            const ct = new Uint8Array(await selectedFile.slice(pos, pos + ctLen).arrayBuffer());
-            if (ct.length !== ctLen) throw new Error('Truncated');
-            pos += ctLen;
-            const pt = caissa.sivDecrypt(key, meta.slice(4, 20), ct, meta.slice(20, 52), chunkAad(nameBytes, i, i === totalChunks - 1));
-            if (!pt) throw new Error('Auth failed');
-            totalPt += pt.length;
-            parts.push(pt);
-            setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
-          }
-          if (pos !== selectedFile.size) throw new Error('Trailing bytes');
-          saveBlob(parts, origName);
-          setStatus(log, `CAISSA-4096 Pure SIV verified (${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) & decrypted "${origName}" (${totalPt} B) in ${(performance.now() - t0).toFixed(0)} ms.`, 'ok');
-          setTimeout(() => setProgress(-1), 1500);
-        } finally { key.fill(0); }
-      } else if (selectedFile.size >= 38 && MAGIC_AES2.every((v, i) => head[i] === v)) {
-        setStatus(log, 'Detected Legacy Vault Stream (CVA2). Decrypting...');
-        setProgress(5);
-        const nLen = (head[4] << 8) | head[5];
-        const hdr = new Uint8Array(await selectedFile.slice(0, 38 + nLen).arrayBuffer());
-        const nameBytes = hdr.slice(6, 6 + nLen);
-        const origName = new TextDecoder().decode(nameBytes);
-        const salt = hdr.slice(6 + nLen, 22 + nLen);
-        const baseIv = hdr.slice(22 + nLen, 34 + nLen);
-        const totalChunks = new DataView(hdr.buffer).getUint32(34 + nLen);
-        const key = await deriveAesKey(pw, salt);
-        let pos = 38 + nLen, totalPt = 0;
-        const parts = [];
+  async function decryptOneFile(file, pw, dirHandle, idxLabel) {
+    const head = new Uint8Array(await file.slice(0, 7).arrayBuffer());
+    if (file.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
+      const nLen = (head[5] << 8) | head[6];
+      const hdr = new Uint8Array(await file.slice(0, 39 + nLen).arrayBuffer());
+      const nameBytes = hdr.slice(7, 7 + nLen);
+      const origName = new TextDecoder().decode(nameBytes);
+      const salt = hdr.slice(7 + nLen, 23 + nLen);
+      const baseIv = hdr.slice(23 + nLen, 35 + nLen);
+      const totalChunks = new DataView(hdr.buffer).getUint32(35 + nLen);
+      const raw64 = await deriveBits(pw, salt, 512);
+      const keyCaissa = raw64.slice(0, 32);
+      const keyAes = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['decrypt']);
+      raw64.fill(0);
+      const sink = await openOutputSink(origName, dirHandle);
+      try {
+        const caissa = await getCaissa();
+        let pos = 39 + nLen, totalPt = 0;
         for (let i = 0; i < totalChunks; i++) {
-          const ctLen = new DataView(await selectedFile.slice(pos, pos + 4).arrayBuffer()).getUint32(0);
+          const outerLen = new DataView(await file.slice(pos, pos + 4).arrayBuffer()).getUint32(0);
           pos += 4;
-          const ct = new Uint8Array(await selectedFile.slice(pos, pos + ctLen).arrayBuffer());
+          const outer = new Uint8Array(await file.slice(pos, pos + outerLen).arrayBuffer());
+          pos += outerLen;
+          const aad = chunkAad(nameBytes, i, i === totalChunks - 1);
+          const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: aad }, keyAes, outer));
+          const pt = caissa.sivDecrypt(keyCaissa, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), aad);
+          if (!pt) throw new Error('Inner SIV verification failed');
+          await sink.write(pt);
+          totalPt += pt.length;
+          setProgress(Math.round(((i + 1) / totalChunks) * 100));
+          setStatus(log, `${idxLabel}Verifying & decrypting "${origName}" (${i + 1}/${totalChunks})...`);
+        }
+        if (pos !== file.size) throw new Error('Trailing bytes');
+        await sink.close();
+        return { origName, bytes: totalPt, disk: sink.disk };
+      } catch (e) { await sink.abort().catch(() => {}); throw e; }
+      finally { keyCaissa.fill(0); }
+    } else if (file.size >= 27 && MAGIC_SIV2.every((v, i) => head[i] === v)) {
+      const nLen = (head[5] << 8) | head[6];
+      const hdr = new Uint8Array(await file.slice(0, 27 + nLen).arrayBuffer());
+      const nameBytes = hdr.slice(7, 7 + nLen);
+      const origName = new TextDecoder().decode(nameBytes);
+      const salt = hdr.slice(7 + nLen, 23 + nLen);
+      const totalChunks = new DataView(hdr.buffer).getUint32(23 + nLen);
+      const key = await deriveBits(pw, salt, 256);
+      const sink = await openOutputSink(origName, dirHandle);
+      try {
+        const caissa = await getCaissa();
+        let pos = 27 + nLen, totalPt = 0;
+        for (let i = 0; i < totalChunks; i++) {
+          const meta = new Uint8Array(await file.slice(pos, pos + 52).arrayBuffer());
+          if (meta.length !== 52) throw new Error('Truncated');
+          const ctLen = new DataView(meta.buffer).getUint32(0);
+          pos += 52;
+          const ct = new Uint8Array(await file.slice(pos, pos + ctLen).arrayBuffer());
+          if (ct.length !== ctLen) throw new Error('Truncated');
+          pos += ctLen;
+          const pt = caissa.sivDecrypt(key, meta.slice(4, 20), ct, meta.slice(20, 52), chunkAad(nameBytes, i, i === totalChunks - 1));
+          if (!pt) throw new Error('Auth failed');
+          await sink.write(pt);
+          totalPt += pt.length;
+          setProgress(Math.round(((i + 1) / totalChunks) * 100));
+        }
+        if (pos !== file.size) throw new Error('Trailing bytes');
+        await sink.close();
+        return { origName, bytes: totalPt, disk: sink.disk };
+      } catch (e) { await sink.abort().catch(() => {}); throw e; }
+      finally { key.fill(0); }
+    } else if (file.size >= 38 && MAGIC_AES2.every((v, i) => head[i] === v)) {
+      const nLen = (head[4] << 8) | head[5];
+      const hdr = new Uint8Array(await file.slice(0, 38 + nLen).arrayBuffer());
+      const nameBytes = hdr.slice(6, 6 + nLen);
+      const origName = new TextDecoder().decode(nameBytes);
+      const salt = hdr.slice(6 + nLen, 22 + nLen);
+      const baseIv = hdr.slice(22 + nLen, 34 + nLen);
+      const totalChunks = new DataView(hdr.buffer).getUint32(34 + nLen);
+      const key = await deriveAesKey(pw, salt);
+      const sink = await openOutputSink(origName, dirHandle);
+      try {
+        let pos = 38 + nLen, totalPt = 0;
+        for (let i = 0; i < totalChunks; i++) {
+          const ctLen = new DataView(await file.slice(pos, pos + 4).arrayBuffer()).getUint32(0);
+          pos += 4;
+          const ct = new Uint8Array(await file.slice(pos, pos + ctLen).arrayBuffer());
           pos += ctLen;
           const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: chunkAad(nameBytes, i, i === totalChunks - 1) }, key, ct));
-          totalPt += pt.length; parts.push(pt);
-          setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
+          await sink.write(pt);
+          totalPt += pt.length;
+          setProgress(Math.round(((i + 1) / totalChunks) * 100));
         }
-        if (pos !== selectedFile.size) throw new Error('Trailing bytes');
-        saveBlob(parts, origName);
-        setStatus(log, `Verified & decrypted "${origName}" (${totalPt} B) in ${(performance.now() - t0).toFixed(0)} ms.`, 'ok');
-        setTimeout(() => setProgress(-1), 1500);
-      } else if (selectedFile.size >= 34 && MAGIC_AES1.every((v, i) => head[i] === v)) {
-        const raw = new Uint8Array(await selectedFile.arrayBuffer());
-        const nLen = (raw[4] << 8) | raw[5];
-        const nameBytes = raw.slice(6, 6 + nLen);
-        const key = await deriveAesKey(pw, raw.slice(6 + nLen, 22 + nLen));
-        const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(22 + nLen, 34 + nLen), additionalData: nameBytes }, key, raw.slice(34 + nLen)));
-        saveBlob([pt], new TextDecoder().decode(nameBytes));
-        setStatus(log, `Verified & decrypted legacy file (${pt.length} B) in ${(performance.now() - t0).toFixed(0)} ms.`, 'ok');
-      } else if (selectedFile.size >= 55 && MAGIC_SIV1.every((v, i) => head[i] === v)) {
-        const raw = new Uint8Array(await selectedFile.arrayBuffer());
-        const caissa = await getCaissa();
-        const nLen = (raw[5] << 8) | raw[6];
-        const nameBytes = raw.slice(7, 7 + nLen);
-        const key = caissa.hash(new TextEncoder().encode(pw), 32);
-        const pt = caissa.sivDecrypt(key, raw.slice(7 + nLen, 23 + nLen), raw.slice(55 + nLen), raw.slice(23 + nLen, 55 + nLen), nameBytes);
-        if (!pt) throw new Error('Auth failed');
-        saveBlob([pt], new TextDecoder().decode(nameBytes));
-        setStatus(log, `Verified & decrypted legacy CSIV1 file (${pt.length} B) in ${(performance.now() - t0).toFixed(0)} ms.`, 'ok');
-      } else {
-        setStatus(log, 'Unrecognized file format (expected .caissa, .csiv, or .cvault).', 'err');
+        if (pos !== file.size) throw new Error('Trailing bytes');
+        await sink.close();
+        return { origName, bytes: totalPt, disk: sink.disk };
+      } catch (e) { await sink.abort().catch(() => {}); throw e; }
+    } else if (file.size >= 34 && MAGIC_AES1.every((v, i) => head[i] === v)) {
+      const raw = new Uint8Array(await file.arrayBuffer());
+      const nLen = (raw[4] << 8) | raw[5];
+      const nameBytes = raw.slice(6, 6 + nLen);
+      const origName = new TextDecoder().decode(nameBytes);
+      const key = await deriveAesKey(pw, raw.slice(6 + nLen, 22 + nLen));
+      const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(22 + nLen, 34 + nLen), additionalData: nameBytes }, key, raw.slice(34 + nLen)));
+      const sink = await openOutputSink(origName, dirHandle);
+      await sink.write(pt); await sink.close();
+      return { origName, bytes: pt.length, disk: sink.disk };
+    } else if (file.size >= 55 && MAGIC_SIV1.every((v, i) => head[i] === v)) {
+      const raw = new Uint8Array(await file.arrayBuffer());
+      const caissa = await getCaissa();
+      const nLen = (raw[5] << 8) | raw[6];
+      const nameBytes = raw.slice(7, 7 + nLen);
+      const origName = new TextDecoder().decode(nameBytes);
+      const key = caissa.hash(new TextEncoder().encode(pw), 32);
+      const pt = caissa.sivDecrypt(key, raw.slice(7 + nLen, 23 + nLen), raw.slice(55 + nLen), raw.slice(23 + nLen, 55 + nLen), nameBytes);
+      if (!pt) throw new Error('Auth failed');
+      const sink = await openOutputSink(origName, dirHandle);
+      await sink.write(pt); await sink.close();
+      return { origName, bytes: pt.length, disk: sink.disk };
+    } else {
+      throw new Error('Unrecognized format');
+    }
+  }
+
+  // DECRYPT (single or batch; supports CHYB1, CSIV2, CSIV1, CVA2, CVA1)
+  document.getElementById('decBtn').onclick = async () => {
+    if (!selectedFiles.length) { setStatus(log, 'Select or drop one or more encrypted files first.', 'err'); return; }
+    const pw = passEl.value;
+    if (!pw) { setStatus(log, 'Enter the passphrase used to encrypt.', 'err'); return; }
+    try {
+      const t0 = performance.now();
+      let dirHandle = null;
+      if (selectedFiles.length > 1 && directDiskEl.checked && typeof window.showDirectoryPicker === 'function') {
+        try { dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' }); }
+        catch (e) { if (e.name === 'AbortError') return; }
       }
-    } catch {
+      let okCount = 0, totalPt = 0, failed = [], lastOrig = '';
+      for (let idx = 0; idx < selectedFiles.length; idx++) {
+        const f = selectedFiles[idx];
+        const lbl = selectedFiles.length > 1 ? `[${idx + 1}/${selectedFiles.length}] ` : '';
+        setStatus(log, `${lbl}Authenticating & decrypting "${f.name}"...`);
+        setProgress(5);
+        try {
+          const r = await decryptOneFile(f, pw, dirHandle, lbl);
+          okCount++; totalPt += r.bytes; lastOrig = r.origName;
+        } catch {
+          failed.push(f.name);
+        }
+      }
+      setTimeout(() => setProgress(-1), 1500);
+      if (failed.length === 0) {
+        if (selectedFiles.length === 1) {
+          setStatus(log, `Verified & decrypted "${lastOrig}" (${fmtSize(totalPt)}) in ${(performance.now() - t0).toFixed(0)} ms.`, 'ok');
+        } else {
+          setStatus(log, `Batch verified & decrypted ${okCount}/${selectedFiles.length} files (${fmtSize(totalPt)}) in ${(performance.now() - t0).toFixed(0)} ms.`, 'ok');
+        }
+      } else {
+        setStatus(log, `Decrypted ${okCount}/${selectedFiles.length} files. Failed authentication: ${failed.join(', ')} (wrong passphrase or tampered/truncated file).`, 'err');
+      }
+    } catch (e) {
       setProgress(-1);
-      setStatus(log, 'Authentication failed: wrong passphrase, tampered data, or truncated file.', 'err');
+      setStatus(log, 'Decryption error: ' + e.message, 'err');
     }
   };
 
@@ -701,11 +806,11 @@
       }
     } catch (e) { setStatus(inspectOut, 'Inspection error: ' + e.message, 'err'); }
   }
-  document.getElementById('inspectCurrentBtn').onclick = () => runInspect(selectedFile);
+  document.getElementById('inspectCurrentBtn').onclick = () => runInspect(selectedFiles[0]);
   document.getElementById('inspectPickBtn').onclick = () => {
     const inp = document.createElement('input');
     inp.type = 'file';
-    inp.onchange = () => { if (inp.files[0]) { setFile(inp.files[0]); runInspect(inp.files[0]); } };
+    inp.onchange = () => { if (inp.files[0]) { setFiles([inp.files[0]]); runInspect(inp.files[0]); } };
     inp.click();
   };
 
