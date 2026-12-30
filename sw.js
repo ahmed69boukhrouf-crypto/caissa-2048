@@ -1,4 +1,4 @@
-const CACHE = 'caissa-vault-v3';
+const CACHE = 'caissa-vault-v4';
 const ASSETS = [
   './vault.html',
   './manifest.json',
