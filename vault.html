@@ -129,11 +129,6 @@
       </div>
     </div>
     <div class="header-right">
-      <select id="langSel" aria-label="Language" style="background:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:8px;padding:5px 8px;font-size:11.5px;font-weight:600;cursor:pointer;">
-        <option value="en">EN</option>
-        <option value="fr">FR</option>
-        <option value="ar">العربية</option>
-      </select>
       <button type="button" class="btn btn-sm" id="lockBtn" title="Clear passphrase, shares & clipboard">Lock &amp; Wipe</button>
       <button type="button" class="install-btn" id="installBtn">Install App</button>
       <span class="status-pill"><span class="dot"></span><span id="offlineStatus">Local Only</span></span>
@@ -356,113 +351,6 @@
       document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
     };
   });
-
-  // Instant EN / FR / AR Language Switcher (100% formal & unmixed per language, with RTL for Arabic)
-  const I18N = {
-    en: {
-      dir: 'ltr', sub: 'Zero-Knowledge Offline Cryptography',
-      tabs: ['Vault', 'Share (PK)', 'Decoy', 'Key Split', 'Audit'],
-      lock: 'Lock & Wipe', lblEngine: 'Protection Engine', tagRec: 'RECOMMENDED', tagRes: 'RESEARCH',
-      descHybrid: 'Dual-layer cascade: CAISSA-4096 SIV + NIST AES-256 with independent 256-bit keys. Safe for real files.',
-      descPure: '100% native 19 KB WASM sponge-SIV engine. 4 MB chunks. Pending external cryptanalysis.',
-      drop: 'Select or drop one or multiple files',
-      dropSub: 'Supports batch queues & direct-to-disk streaming • Auto-detects .caissa / .csiv / .cvault',
-      lblPass: 'Passphrase', passPh: 'Enter strong passphrase (min 8 chars)...', show: 'Show',
-      kfNone: '2FA Keyfile: None (optional extra 256-bit entropy)', kfAttach: 'Attach Keyfile', kfNew: 'New .key',
-      stealth: 'Zero-metadata stealth + 16 MB RAM-hard KDF (CHYB3)',
-      disk: 'Direct-to-disk stream (zero-RAM for large files)',
-      enc: 'Encrypt File(s)', dec: 'Decrypt & Verify',
-      encF: 'Encrypt Folder (Cloud Sync Vault)', decF: 'Decrypt Entire Folder',
-      cap: 'Export Self-Decrypting Offline Capsule (.html — Zero-App Share)',
-      ready: 'Ready. Files are processed in 4 MB authenticated chunks entirely in device memory.',
-      gen: 'Generate', copy: 'Copy (30s)', rec: 'Recovery Card',
-      sign: 'Sign File Proof-of-Origin (.json)', verP: 'Verify Proof Certificate'
-    },
-    fr: {
-      dir: 'ltr', sub: 'Chiffrement Hors-Ligne Zero-Knowledge',
-      tabs: ['Coffre', 'Partage (PK)', 'Leurre', 'Partage Clé', 'Audit'],
-      lock: 'Verrouiller', lblEngine: 'Moteur de Protection', tagRec: 'RECOMMANDÉ', tagRes: 'RECHERCHE',
-      descHybrid: 'Double couche : CAISSA-4096 SIV + NIST AES-256 avec deux clés indépendantes de 256 bits. Sûr pour vos fichiers.',
-      descPure: 'Moteur natif WASM de 19 Ko (blocs de 4 Mo). En attente de cryptanalyse externe.',
-      drop: 'Sélectionnez ou déposez un ou plusieurs fichiers',
-      dropSub: 'Prend en charge le traitement par lot et l’écriture directe sur disque • Détection automatique',
-      lblPass: 'Phrase Secrète', passPh: 'Entrez une phrase secrète forte (8 caractères min.)...', show: 'Afficher',
-      kfNone: 'Fichier-clé 2FA : Aucun (entropie supplémentaire de 256 bits)', kfAttach: 'Joindre Fichier-clé', kfNew: 'Nouveau .key',
-      stealth: 'Mode furtif zéro-métadonnées + KDF 16 Mo RAM (CHYB3)',
-      disk: 'Écriture directe sur disque (sans saturation RAM)',
-      enc: 'Chiffrer Fichier(s)', dec: 'Déchiffrer et Vérifier',
-      encF: 'Chiffrer un Dossier (Synchro Cloud)', decF: 'Déchiffrer un Dossier Complet',
-      cap: 'Exporter en Capsule Auto-Déchiffrante (.html — Sans Application)',
-      ready: 'Prêt. Les fichiers sont traités localement par blocs authentifiés de 4 Mo.',
-      gen: 'Générer', copy: 'Copier (30s)', rec: 'Carte Secours',
-      sign: 'Signer la Preuve d’Origine (.json)', verP: 'Vérifier un Certificat'
-    },
-    ar: {
-      dir: 'rtl', sub: 'تشفير أوفلاين بدون خوادم وبخصوصية كاملة',
-      tabs: ['الخزينة', 'مشاركة (PK)', 'تمويه', 'تقسيم المفتاح', 'التدقيق'],
-      lock: 'قفل ومسح', lblEngine: 'محرك الحماية', tagRec: 'موصى به', tagRes: 'بحثي',
-      descHybrid: 'تشفير مزدوج: CAISSA-4096 SIV مع NIST AES-256 بمفتاحين مستقلين (256 بت). آمن للملفات الحقيقية.',
-      descPure: 'محرك WASM أصلي بحجم 19 كيلوبايت بمقاطع 4 ميغابايت. قيد المراجعة العلمية المستقلة.',
-      drop: 'اختر أو اسحب ملفاً أو عدة ملفات هنا',
-      dropSub: 'يدعم التشفير الجماعي والكتابة المباشرة على القرص • يتعرف تلقائياً على صيغ الملفات',
-      lblPass: 'كلمة المرور', passPh: 'أدخل كلمة مرور قوية (8 أحرف على الأقل)...', show: 'إظهار',
-      kfNone: 'ملف المفتاح الإضافي (2FA): غير محدد (حماية إضافية 256 بت)', kfAttach: 'إرفاق ملف مفتاح', kfNew: 'إنشاء .key',
-      stealth: 'وضع التخفي الكامل (إخفاء اسم الملف) + اشتقاق 16 ميغابايت RAM',
-      disk: 'الكتابة المباشرة على القرص (للملفات الضخمة بدون استهلاك الذاكرة)',
-      enc: 'تشفير الملفات', dec: 'فك التشفير والتحقق',
-      encF: 'تشفير مجلد كامل (للمزامنة السحابية)', decF: 'فك تشفير مجلد كامل',
-      cap: 'تصدير كبسولة ذاتية الفك (.html — تفتح بدون تطبيق وبدون إنترنت)',
-      ready: 'جاهز. تتم معالجة الملفات محلياً بالكامل بمقاطع موثقة بحجم 4 ميغابايت.',
-      gen: 'توليد', copy: 'نسخ (30 ث)', rec: 'بطاقة استرجاع',
-      sign: 'توقيع شهادة إثبات الملكية (.json)', verP: 'التحقق من شهادة'
-    }
-  };
-  const langSel = document.getElementById('langSel');
-  function applyLang(code) {
-    const t = I18N[code] || I18N.en;
-    document.documentElement.dir = t.dir;
-    document.documentElement.lang = code;
-    document.getElementById('brandSub').textContent = t.sub;
-    const tabEls = document.querySelectorAll('.tab');
-    t.tabs.forEach((lbl, i) => { if (tabEls[i]) tabEls[i].textContent = lbl; });
-    document.getElementById('lockBtn').textContent = t.lock;
-    document.getElementById('lblEngine').textContent = t.lblEngine;
-    document.getElementById('tagRec').textContent = t.tagRec;
-    document.getElementById('tagRes').textContent = t.tagRes;
-    document.getElementById('descHybrid').textContent = t.descHybrid;
-    document.getElementById('descPure').textContent = t.descPure;
-    if (!selectedFiles.length) {
-      document.getElementById('fileLabel').textContent = t.drop;
-      document.getElementById('fileSub').textContent = t.dropSub;
-    }
-    document.getElementById('lblPass').textContent = t.lblPass;
-    document.getElementById('pass').placeholder = t.passPh;
-    if (document.getElementById('pass').type === 'password') document.getElementById('togglePass').textContent = t.show;
-    if (!keyfileHash) document.getElementById('keyfileStatus').textContent = t.kfNone;
-    document.getElementById('attachKeyfileBtn').textContent = t.kfAttach;
-    document.getElementById('genKeyfileBtn').textContent = t.kfNew;
-    document.getElementById('stealthLabel').textContent = t.stealth;
-    if (hasFsAccess) document.getElementById('diskLabel').textContent = t.disk;
-    document.getElementById('encBtn').textContent = t.enc;
-    document.getElementById('decBtn').textContent = t.dec;
-    document.getElementById('encFolderBtn').textContent = t.encF;
-    document.getElementById('decFolderBtn').textContent = t.decF;
-    document.getElementById('capsuleBtn').textContent = t.cap;
-    document.getElementById('log').textContent = t.ready;
-    document.getElementById('genPass').textContent = t.gen;
-    document.getElementById('copyPass').textContent = t.copy;
-    document.getElementById('recoveryBtn').textContent = t.rec;
-    document.getElementById('signProofBtn').textContent = t.sign;
-    document.getElementById('verifyProofBtn').textContent = t.verP;
-    try { localStorage.setItem('caissa_lang', code); } catch {}
-  }
-  langSel.onchange = () => applyLang(langSel.value);
-  setTimeout(() => {
-    try {
-      const saved = localStorage.getItem('caissa_lang');
-      if (saved && I18N[saved]) { langSel.value = saved; applyLang(saved); }
-    } catch {}
-  }, 0);
 
   let engine = 'hybrid';
   let selectedFiles = [];
