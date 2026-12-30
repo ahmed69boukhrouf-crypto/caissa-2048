@@ -71,7 +71,7 @@
       </button>
       <button type="button" class="mode" id="modeCaissa">
         <div class="t">CAISSA-4096 SIV <span class="badge-exp">EXPERIMENTAL</span></div>
-        <div class="s">19 KB zero-import WASM. Nonce-misuse-resistant SIV (research/testing only).</div>
+        <div class="s">19 KB zero-import WASM. 4 MB chunked streaming SIV (research/testing only).</div>
       </button>
     </div>
 
@@ -101,14 +101,14 @@
     </div>
 
     <div class="prog" id="progWrap"><div id="progBar"></div></div>
-    <pre id="log">Ready. Files never leave your device. Standard mode streams in 4 MB chunks for large files.</pre>
+    <pre id="log">Ready. Files never leave your device. Both engines stream in 4 MB authenticated chunks.</pre>
 
     <details>
       <summary>Verify Security &amp; Transparency Proof</summary>
       <ul>
         <li><strong>Zero Servers / Zero Telemetry:</strong> All encryption runs inside your browser (works in Airplane Mode).</li>
         <li><strong>Standard Mode (<code>CVA2</code>):</strong> PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM in authenticated 4 MB chunks (each chunk bound to filename, chunk index, &amp; final-chunk flag to prevent truncation/reordering).</li>
-        <li><strong>Experimental Mode (<code>CSIV1</code>):</strong> 19,047-byte freestanding C99 <code>wasm32</code> (zero imports), Valgrind CT (0 errors), OSS-Fuzz (0 crashes), not yet externally audited.</li>
+        <li><strong>Experimental Mode (<code>CSIV2</code>):</strong> PBKDF2-HMAC-SHA256 (600,000 iterations) + 19 KB freestanding C99 <code>wasm32</code> (zero imports) in authenticated 4 MB SIV chunks, compiler-barrier CT, Valgrind CT (0 errors), OSS-Fuzz (0 crashes), not yet externally audited.</li>
         <li><strong>Public Source &amp; CI (0 warnings):</strong> <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk" target="_blank" style="color:#38bdf8;">github.com/ahmed69boukhrouf-crypto/caissa-sdk</a></li>
       </ul>
     </details>
@@ -153,7 +153,8 @@
   const CHUNK_SZ = 4 * 1024 * 1024; // 4 MB streaming chunks
   const MAGIC_AES1 = new Uint8Array([0x43, 0x56, 0x41, 0x31]);       // "CVA1" (legacy single-shot)
   const MAGIC_AES2 = new Uint8Array([0x43, 0x56, 0x41, 0x32]);       // "CVA2" (chunked stream)
-  const MAGIC_SIV  = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x31]); // "CSIV1"
+  const MAGIC_SIV1 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x31]); // "CSIV1" (legacy single-shot)
+  const MAGIC_SIV2 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x32]); // "CSIV2" (chunked stream)
 
   const log = document.getElementById('log');
   const passEl = document.getElementById('pass');
@@ -223,7 +224,7 @@
       'Keep this file safe & offline. Lost passphrases CANNOT be reset.',
       `Created:    ${new Date().toISOString()}`,
       `File:       ${fname}`,
-      `Engine:     ${engine === 'aes' ? 'Standard AES-256-GCM (CVA2)' : 'CAISSA-4096 SIV Experimental (CSIV1)'}`,
+      `Engine:     ${engine === 'aes' ? 'Standard AES-256-GCM (CVA2)' : 'CAISSA-4096 SIV Stream (CSIV2)'}`,
       `Passphrase: ${passEl.value}`,
       'Decrypt at: https://ahmed69boukhrouf-crypto.github.io/caissa-2048/vault.html'
     ].join('\n');
@@ -255,6 +256,14 @@
       { name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' },
       base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
     );
+  }
+
+  async function deriveRawKey(pass, salt) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base, 256
+    );
+    return new Uint8Array(bits);
   }
 
   function chunkIv(baseIv, idx) {
@@ -313,28 +322,39 @@
         log.textContent = `[PASS] Standard AES-256-GCM (${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) encrypted "${selectedFile.name}" (${selectedFile.size} B) in ${(performance.now() - t0).toFixed(0)} ms.\nSaved: ${selectedFile.name}.cvault (0 bytes uploaded)`;
         setTimeout(() => setProgress(-1), 1500);
       } else {
-        if (selectedFile.size > 64 * 1024 * 1024) {
-          log.textContent = '[NOTE] Experimental WASM mode is limited to 64 MB in phone RAM. Use Standard AES-256-GCM for huge files.';
-          return;
+        log.textContent = 'Deriving key (PBKDF2-SHA256 600k) & streaming CAISSA-4096 SIV (4 MB chunks)...';
+        setProgress(5);
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const key = await deriveRawKey(pw, salt);
+        try {
+          const caissa = await getCaissa();
+          const totalChunks = Math.max(1, Math.ceil(selectedFile.size / CHUNK_SZ));
+          // Header: CSIV2(5) | nameLen(2 BE) | name | salt(16) | chunkCount(4 BE)
+          const hdr = new Uint8Array(5 + 2 + nameBytes.length + 16 + 4);
+          hdr.set(MAGIC_SIV2, 0);
+          hdr[5] = (nameBytes.length >> 8) & 255; hdr[6] = nameBytes.length & 255;
+          hdr.set(nameBytes, 7);
+          hdr.set(salt, 7 + nameBytes.length);
+          new DataView(hdr.buffer).setUint32(23 + nameBytes.length, totalChunks);
+
+          const parts = [hdr];
+          for (let i = 0; i < totalChunks; i++) {
+            const slice = selectedFile.slice(i * CHUNK_SZ, Math.min(selectedFile.size, (i + 1) * CHUNK_SZ));
+            const pt = new Uint8Array(await slice.arrayBuffer());
+            const isFinal = (i === totalChunks - 1);
+            const nonce = crypto.getRandomValues(new Uint8Array(16));
+            const enc = caissa.sivEncrypt(key, nonce, pt, chunkAad(nameBytes, i, isFinal));
+            const lenBuf = new Uint8Array(4);
+            new DataView(lenBuf.buffer).setUint32(0, enc.ciphertext.length);
+            parts.push(lenBuf, enc.syntheticNonce, enc.tag, enc.ciphertext);
+            setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
+          }
+          saveBlob(parts, selectedFile.name + '.csiv');
+          log.textContent = `[PASS] CAISSA-4096 SIV Stream (${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) encrypted "${selectedFile.name}" (${selectedFile.size} B) in ${(performance.now() - t0).toFixed(0)} ms.\nSaved: ${selectedFile.name}.csiv (0 bytes uploaded)`;
+          setTimeout(() => setProgress(-1), 1500);
+        } finally {
+          key.fill(0);
         }
-        log.textContent = 'Running CAISSA-4096 SIV (19 KB zero-import WASM)...';
-        setProgress(30);
-        const pt = new Uint8Array(await selectedFile.arrayBuffer());
-        const caissa = await getCaissa();
-        const key = caissa.hash(new TextEncoder().encode(pw), 32);
-        const nonce = crypto.getRandomValues(new Uint8Array(16));
-        const enc = caissa.sivEncrypt(key, nonce, pt, nameBytes);
-        const out = new Uint8Array(5 + 2 + nameBytes.length + 16 + 32 + enc.ciphertext.length);
-        out.set(MAGIC_SIV, 0);
-        out[5] = (nameBytes.length >> 8) & 255; out[6] = nameBytes.length & 255;
-        out.set(nameBytes, 7);
-        out.set(enc.syntheticNonce, 7 + nameBytes.length);
-        out.set(enc.tag, 23 + nameBytes.length);
-        out.set(enc.ciphertext, 55 + nameBytes.length);
-        setProgress(100);
-        saveBlob([out], selectedFile.name + '.csiv');
-        log.textContent = `[PASS] CAISSA-4096 SIV (Experimental WASM) encrypted "${selectedFile.name}" (${pt.length} B) in ${(performance.now() - t0).toFixed(0)} ms.\nSaved: ${selectedFile.name}.csiv (0 bytes uploaded)`;
-        setTimeout(() => setProgress(-1), 1500);
       }
     } catch (e) {
       setProgress(-1);
@@ -395,7 +415,47 @@
         const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: nameBytes }, key, ct));
         saveBlob([pt], origName);
         log.textContent = `[PASS] AES-256-GCM (v1) authenticated & decrypted "${origName}" (${pt.length} B) in ${(performance.now() - t0).toFixed(0)} ms.`;
-      } else if (selectedFile.size >= 55 && MAGIC_SIV.every((v, i) => head[i] === v)) {
+      } else if (selectedFile.size >= 27 && MAGIC_SIV2.every((v, i) => head[i] === v)) {
+        log.textContent = 'Detected CAISSA-4096 SIV Stream (CSIV2). Deriving key & decrypting...';
+        setProgress(5);
+        const hdrHead = new Uint8Array(await selectedFile.slice(0, 7).arrayBuffer());
+        const nLen = (hdrHead[5] << 8) | hdrHead[6];
+        const hdr = new Uint8Array(await selectedFile.slice(0, 27 + nLen).arrayBuffer());
+        const nameBytes = hdr.slice(7, 7 + nLen);
+        const origName = new TextDecoder().decode(nameBytes);
+        const salt = hdr.slice(7 + nLen, 23 + nLen);
+        const totalChunks = new DataView(hdr.buffer).getUint32(23 + nLen);
+        const key = await deriveRawKey(pw, salt);
+        try {
+          const caissa = await getCaissa();
+          let pos = 27 + nLen;
+          let totalPt = 0;
+          const parts = [];
+          for (let i = 0; i < totalChunks; i++) {
+            const meta = new Uint8Array(await selectedFile.slice(pos, pos + 52).arrayBuffer());
+            if (meta.length !== 52) throw new Error('Truncated chunk');
+            const ctLen = new DataView(meta.buffer).getUint32(0);
+            const syn = meta.slice(4, 20);
+            const tag = meta.slice(20, 52);
+            pos += 52;
+            const ct = new Uint8Array(await selectedFile.slice(pos, pos + ctLen).arrayBuffer());
+            if (ct.length !== ctLen) throw new Error('Truncated ciphertext');
+            pos += ctLen;
+            const isFinal = (i === totalChunks - 1);
+            const pt = caissa.sivDecrypt(key, syn, ct, tag, chunkAad(nameBytes, i, isFinal));
+            if (!pt) throw new Error('Auth failed');
+            totalPt += pt.length;
+            parts.push(pt);
+            setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
+          }
+          if (pos !== selectedFile.size) throw new Error('Trailing data');
+          saveBlob(parts, origName);
+          log.textContent = `[PASS] CAISSA-4096 SIV Stream verified (${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) & decrypted "${origName}" (${totalPt} B) in ${(performance.now() - t0).toFixed(0)} ms.`;
+          setTimeout(() => setProgress(-1), 1500);
+        } finally {
+          key.fill(0);
+        }
+      } else if (selectedFile.size >= 55 && MAGIC_SIV1.every((v, i) => head[i] === v)) {
         const raw = new Uint8Array(await selectedFile.arrayBuffer());
         const caissa = await getCaissa();
         const nLen = (raw[5] << 8) | raw[6];
@@ -408,7 +468,7 @@
         const pt = caissa.sivDecrypt(key, syn, ct, tag, nameBytes);
         if (!pt) { log.textContent = '[REJECTED] Wrong passphrase OR tampered file!'; return; }
         saveBlob([pt], origName);
-        log.textContent = `[PASS] CAISSA-4096 SIV verified & decrypted "${origName}" (${pt.length} B) in ${(performance.now() - t0).toFixed(0)} ms.`;
+        log.textContent = `[PASS] CAISSA-4096 SIV (v1) verified & decrypted "${origName}" (${pt.length} B) in ${(performance.now() - t0).toFixed(0)} ms.`;
       } else {
         log.textContent = '[REJECTED] Unknown file format (expected .cvault or .csiv).';
       }
