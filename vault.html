@@ -3,143 +3,251 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CAISSA Vault — 100% Offline Zero-Upload File Encryptor</title>
+<title>CAISSA Vault — Zero-Knowledge Offline Encryption</title>
 <link rel="manifest" href="./manifest.json">
-<meta name="theme-color" content="#0f172a">
+<meta name="theme-color" content="#090b10">
 <style>
-  :root { --bg:#020617; --card:#0f172a; --line:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --blue:#38bdf8; --green:#22c55e; --amber:#f59e0b; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:Inter,system-ui,-apple-system,sans-serif; background:radial-gradient(circle at top,#0f172a,#020617 65%); color:var(--text); min-height:100vh; display:flex; justify-content:center; padding:20px 14px; }
-  .app { width:100%; max-width:680px; }
-  .top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:16px; flex-wrap:wrap; }
-  .brand { font-size:20px; font-weight:800; letter-spacing:-0.3px; display:flex; align-items:center; gap:8px; }
-  .brand span { color:var(--blue); }
-  .top-right { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-  .install-btn { display:none; font-size:11.5px; padding:5px 11px; border-radius:999px; background:#2563eb; border:1px solid #3b82f6; color:#fff; font-weight:700; cursor:pointer; }
-  .pill { font-size:11.5px; padding:5px 10px; border-radius:999px; background:#052e16; border:1px solid #166534; color:#86efac; font-weight:600; }
-  .card { background:rgba(15,23,42,0.92); border:1px solid var(--line); border-radius:18px; padding:20px; box-shadow:0 20px 50px rgba(0,0,0,0.45); }
-  .modes { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; }
-  .mode { padding:12px; border-radius:12px; border:1px solid var(--line); background:#020617; cursor:pointer; text-align:left; color:var(--text); }
-  .mode.active { border-color:var(--blue); background:rgba(56,189,248,0.08); }
-  .mode .t { font-size:13.5px; font-weight:700; display:flex; justify-content:space-between; align-items:center; }
-  .mode .s { font-size:11.5px; color:var(--muted); margin-top:4px; line-height:1.4; }
-  .badge-std { font-size:10px; padding:2px 6px; border-radius:6px; background:#14532d; color:#86efac; }
-  .badge-exp { font-size:10px; padding:2px 6px; border-radius:6px; background:#78350f; color:#fde68a; }
-  .drop { border:2px dashed #334155; border-radius:14px; padding:22px 14px; text-align:center; cursor:pointer; transition:.15s; background:#020617; margin-bottom:12px; }
-  .drop.over { border-color:var(--blue); background:rgba(56,189,248,0.08); }
-  .drop strong { color:#f8fafc; display:block; font-size:14.5px; }
-  .drop small { color:var(--muted); font-size:12px; }
-  .row { display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap; }
-  input[type=password], input[type=text] { flex:1; min-width:160px; padding:10px 12px; border-radius:10px; border:1px solid #334155; background:#020617; color:#f8fafc; font-size:14px; }
-  .btn { padding:10px 13px; border-radius:10px; border:1px solid #334155; background:#1e293b; color:#f8fafc; font-weight:600; font-size:13px; cursor:pointer; }
-  .btn-primary { background:#2563eb; border-color:#2563eb; }
-  .btn-green { background:#16a34a; border-color:#16a34a; }
-  .btn-sub { font-size:11.5px; padding:6px 10px; background:#0f172a; color:#cbd5e1; }
-  .actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0; }
-  .meter { height:5px; border-radius:99px; background:#1e293b; overflow:hidden; margin-bottom:8px; }
-  .meter > div { height:100%; width:0%; transition:.2s; }
-  .prog { height:6px; border-radius:99px; background:#1e293b; overflow:hidden; margin:0 0 10px; display:none; }
-  .prog > div { height:100%; width:0%; background:linear-gradient(90deg,#38bdf8,#22c55e); transition:width .12s; }
-  .helper { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; font-size:11.5px; color:#94a3b8; }
-  pre { margin:0; padding:12px; border-radius:10px; background:#020617; border:1px solid var(--line); color:#a7f3d0; font-size:12px; line-height:1.5; white-space:pre-wrap; word-break:break-word; min-height:66px; }
-  details { margin-top:12px; padding:10px 12px; border-radius:10px; background:#020617; border:1px solid var(--line); font-size:12px; color:#94a3b8; }
-  summary { cursor:pointer; color:#e2e8f0; font-weight:600; }
-  details ul { margin:8px 0 0 18px; padding:0; line-height:1.55; }
-  .foot { margin-top:14px; font-size:11.5px; color:#64748b; text-align:center; line-height:1.6; }
-  .foot a { color:var(--blue); text-decoration:none; }
-  @media (max-width:520px) { .modes, .actions { grid-template-columns:1fr; } }
+  :root {
+    --bg: #090b10;
+    --surface: #10141f;
+    --surface-2: #151b29;
+    --border: rgba(255,255,255,0.08);
+    --border-strong: rgba(255,255,255,0.16);
+    --text: #f1f5f9;
+    --muted: #8b95a7;
+    --dim: #5c6678;
+    --accent: #e2e8f0;
+    --accent-bg: #f8fafc;
+    --accent-fg: #090b10;
+    --cyan: #38bdf8;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --err: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 28px 16px 40px; background-image: radial-gradient(ellipse 80% 45% at 50% -10%, rgba(56,189,248,0.09), transparent); }
+  .shell { width: 100%; max-width: 640px; }
+
+  /* Header */
+  .header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(145deg, #1b2436, #0d111a); border: 1px solid var(--border-strong); display: grid; place-items: center; }
+  .brand-text { display: flex; flex-direction: column; }
+  .brand-name { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; color: #fff; line-height: 1.1; }
+  .brand-sub { font-size: 11px; color: var(--muted); letter-spacing: 0.02em; }
+  .header-right { display: flex; align-items: center; gap: 8px; }
+  .status-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); background: var(--surface); border: 1px solid var(--border); padding: 6px 11px; border-radius: 999px; font-weight: 500; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px rgba(52,211,153,0.6); }
+  .install-btn { display: none; font-size: 11.5px; font-weight: 600; padding: 6px 12px; border-radius: 999px; background: var(--accent-bg); color: var(--accent-fg); border: none; cursor: pointer; }
+
+  /* Tabs */
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 4px; margin-bottom: 16px; }
+  .tab { background: transparent; border: none; color: var(--muted); font-size: 12.5px; font-weight: 600; padding: 9px 6px; border-radius: 9px; cursor: pointer; transition: 0.15s; }
+  .tab:hover { color: var(--text); }
+  .tab.active { background: var(--surface-2); color: #fff; box-shadow: inset 0 0 0 1px var(--border-strong); }
+
+  /* Main Panel */
+  .panel { display: none; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 22px; box-shadow: 0 24px 60px rgba(0,0,0,0.45); }
+  .panel.active { display: block; }
+  .section-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); margin-bottom: 10px; }
+
+  /* Mode Switcher */
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+  .mode { text-align: left; padding: 14px; border-radius: 12px; background: rgba(9,11,16,0.55); border: 1px solid var(--border); color: var(--text); cursor: pointer; transition: 0.15s; }
+  .mode:hover { border-color: var(--border-strong); }
+  .mode.active { background: rgba(56,189,248,0.06); border-color: rgba(56,189,248,0.55); }
+  .mode-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 5px; }
+  .mode-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+  .tag { font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 6px; letter-spacing: 0.03em; }
+  .tag-rec { background: rgba(52,211,153,0.12); color: var(--ok); border: 1px solid rgba(52,211,153,0.25); }
+  .tag-res { background: rgba(251,191,36,0.10); color: var(--warn); border: 1px solid rgba(251,191,36,0.22); }
+  .mode-desc { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+
+  /* Dropzone */
+  .drop { border: 1px dashed var(--border-strong); border-radius: 14px; padding: 26px 16px; text-align: center; cursor: pointer; background: rgba(9,11,16,0.45); transition: 0.15s; margin-bottom: 16px; }
+  .drop:hover, .drop.over { border-color: var(--cyan); background: rgba(56,189,248,0.05); }
+  .drop-icon { width: 38px; height: 38px; margin: 0 auto 10px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); display: grid; place-items: center; color: var(--cyan); }
+  .drop-title { font-size: 14px; font-weight: 600; color: #fff; margin-bottom: 4px; word-break: break-word; }
+  .drop-sub { font-size: 12px; color: var(--muted); }
+
+  /* Inputs & Buttons */
+  .input-row { display: flex; gap: 8px; margin-bottom: 8px; }
+  input[type=password], input[type=text] { flex: 1; min-width: 0; padding: 11px 13px; border-radius: 10px; border: 1px solid var(--border-strong); background: #090b10; color: #fff; font-size: 13.5px; outline: none; transition: 0.15s; }
+  input:focus { border-color: var(--cyan); }
+  .btn { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; transition: 0.15s; white-space: nowrap; }
+  .btn:hover { background: #1d2538; border-color: rgba(255,255,255,0.24); }
+  .btn-primary { background: var(--accent-bg); color: var(--accent-fg); border-color: var(--accent-bg); }
+  .btn-primary:hover { background: #e2e8f0; border-color: #e2e8f0; }
+  .btn-secondary { background: transparent; color: #fff; border-color: var(--border-strong); }
+  .btn-secondary:hover { background: rgba(255,255,255,0.06); }
+  .btn-sm { padding: 6px 10px; font-size: 11.5px; border-radius: 8px; }
+
+  .meter { height: 3px; border-radius: 99px; background: rgba(255,255,255,0.07); overflow: hidden; margin-bottom: 10px; }
+  .meter > div { height: 100%; width: 0%; transition: 0.2s; }
+  .helper-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; font-size: 11.5px; color: var(--muted); }
+  .helper-actions { display: flex; gap: 6px; }
+
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .actions .btn { padding: 12px 16px; font-size: 13.5px; }
+
+  .prog { height: 4px; border-radius: 99px; background: rgba(255,255,255,0.07); overflow: hidden; margin-bottom: 12px; display: none; }
+  .prog > div { height: 100%; width: 0%; background: var(--cyan); transition: width 0.12s; }
+
+  /* Clean Enterprise Status Banner (replaces toy terminal box) */
+  .notice { padding: 12px 14px; border-radius: 11px; background: rgba(9,11,16,0.7); border: 1px solid var(--border); font-size: 12.5px; line-height: 1.55; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+  .notice.ok { border-color: rgba(52,211,153,0.35); color: #d1fae5; background: rgba(52,211,153,0.06); }
+  .notice.err { border-color: rgba(248,113,113,0.35); color: #fee2e2; background: rgba(248,113,113,0.06); }
+
+  /* Info Cards inside secondary tabs */
+  .kv-list { display: grid; gap: 8px; margin-top: 12px; }
+  .kv { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(9,11,16,0.55); border: 1px solid var(--border); font-size: 12px; }
+  .kv span { color: var(--muted); }
+  .kv strong, .kv code { color: #fff; text-align: right; word-break: break-all; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+
+  .foot { margin-top: 18px; font-size: 11.5px; color: var(--dim); text-align: center; line-height: 1.7; }
+  .foot a { color: var(--muted); text-decoration: none; }
+  .foot a:hover { color: #fff; }
+
+  @media (max-width: 540px) {
+    .modes, .actions { grid-template-columns: 1fr; }
+    .tabs { grid-template-columns: repeat(2, 1fr); }
+    .header { flex-direction: column; align-items: flex-start; }
+  }
 </style>
 </head>
 <body>
-<div class="app">
-  <div class="top">
+<div class="shell">
+  <header class="header">
     <div class="brand">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="2.5" fill="#22c55e" stroke="none"/></svg>
-      CAISSA <span>Vault</span>
+      <div class="logo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f8fafc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="2.2" fill="#38bdf8" stroke="none"/></svg>
+      </div>
+      <div class="brand-text">
+        <span class="brand-name">CAISSA Vault</span>
+        <span class="brand-sub">Zero-Knowledge Offline Cryptography</span>
+      </div>
     </div>
-    <div class="top-right">
-      <button type="button" class="install-btn" id="installBtn">+ Install App</button>
-      <span class="pill" id="offlineStatus">100% Local &bull; Zero Uploads</span>
+    <div class="header-right">
+      <button type="button" class="install-btn" id="installBtn">Install App</button>
+      <span class="status-pill"><span class="dot"></span><span id="offlineStatus">Local Only</span></span>
     </div>
-  </div>
+  </header>
 
-  <div class="card">
+  <nav class="tabs" role="tablist">
+    <button type="button" class="tab active" data-tab="vault">Vault</button>
+    <button type="button" class="tab" data-tab="inspect">Inspect</button>
+    <button type="button" class="tab" data-tab="shamir">Key Split</button>
+    <button type="button" class="tab" data-tab="audit">Audit Proof</button>
+  </nav>
+
+  <!-- TAB 1: VAULT -->
+  <section class="panel active" id="tab-vault">
+    <div class="section-label">Protection Engine</div>
     <div class="modes">
-      <button type="button" class="mode active" id="modeAes">
-        <div class="t">AES-256-GCM <span class="badge-std">STANDARD</span></div>
-        <div class="s">NIST standard (PBKDF2 600k + 4 MB chunked streaming). Safe for large &amp; real files.</div>
+      <button type="button" class="mode active" id="modeHybrid">
+        <div class="mode-top">
+          <span class="mode-title">CAISSA Hybrid</span>
+          <span class="tag tag-rec">RECOMMENDED</span>
+        </div>
+        <div class="mode-desc">Dual-layer cascade: CAISSA-4096 SIV + NIST AES-256 with independent 256-bit keys. Safe for real files.</div>
       </button>
-      <button type="button" class="mode" id="modeCaissa">
-        <div class="t">CAISSA-4096 SIV <span class="badge-exp">EXPERIMENTAL</span></div>
-        <div class="s">19 KB zero-import WASM. 4 MB chunked streaming SIV (research/testing only).</div>
+      <button type="button" class="mode" id="modePure">
+        <div class="mode-top">
+          <span class="mode-title">CAISSA-4096 Pure</span>
+          <span class="tag tag-res">RESEARCH</span>
+        </div>
+        <div class="mode-desc">100% native 19 KB WASM sponge-SIV engine. 4 MB chunks. Pending external cryptanalysis.</div>
       </button>
     </div>
 
     <div class="drop" id="dropZone">
-      <strong id="fileLabel">Drop any file here or click to select</strong>
-      <small>Auto-detects .cvault (AES-GCM v1/v2 stream) &amp; .csiv (CAISSA-4096 SIV) on decrypt</small>
+      <div class="drop-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <div class="drop-title" id="fileLabel">Select or drop a file</div>
+      <div class="drop-sub">Encrypts into .caissa / .csiv &bull; Auto-detects all CAISSA formats on decrypt</div>
       <input type="file" id="fileInput" hidden>
     </div>
 
-    <div class="row">
-      <input type="password" id="pass" placeholder="Enter strong passphrase...">
+    <div class="section-label">Passphrase</div>
+    <div class="input-row">
+      <input type="password" id="pass" placeholder="Enter strong passphrase (min 8 chars)...">
       <button type="button" class="btn" id="togglePass">Show</button>
       <button type="button" class="btn" id="genPass">Generate</button>
     </div>
     <div class="meter"><div id="meterBar"></div></div>
-    <div class="helper">
-      <span>Zero-knowledge: lost passphrases cannot be recovered.</span>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-sub" id="copyPass">Copy</button>
-        <button type="button" class="btn btn-sub" id="recoveryBtn">Recovery Card</button>
-        <button type="button" class="btn btn-sub" id="inspectBtn">Inspect File</button>
+    <div class="helper-bar">
+      <span>Zero-knowledge: passphrases never leave this device.</span>
+      <div class="helper-actions">
+        <button type="button" class="btn btn-sm" id="copyPass">Copy</button>
+        <button type="button" class="btn btn-sm" id="recoveryBtn">Recovery Card</button>
       </div>
     </div>
 
     <div class="actions">
-      <button type="button" class="btn btn-primary" id="encBtn">Encrypt &amp; Save</button>
-      <button type="button" class="btn btn-green" id="decBtn">Decrypt &amp; Verify</button>
+      <button type="button" class="btn btn-primary" id="encBtn">Encrypt File</button>
+      <button type="button" class="btn btn-secondary" id="decBtn">Decrypt &amp; Verify</button>
     </div>
 
     <div class="prog" id="progWrap"><div id="progBar"></div></div>
-    <pre id="log">Ready. Files never leave your device. Both engines stream in 4 MB authenticated chunks.</pre>
+    <div class="notice" id="log">Ready. Files are processed in 4 MB authenticated chunks entirely in device memory.</div>
+  </section>
 
-    <details>
-      <summary>Shamir 2-of-3 Key Split &amp; Recovery (Zero-Knowledge Backup)</summary>
-      <p style="margin:8px 0 8px;line-height:1.45;">Split your passphrase into <strong>3 mathematical shares</strong> over GF(256). Any <strong>2 shares</strong> recover it; 1 share reveals <strong>0 bits</strong>.</p>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-        <button type="button" class="btn btn-sub" id="shamirSplitBtn">Split Current Passphrase (2-of-3)</button>
-      </div>
-      <div class="row" style="margin-bottom:6px;">
-        <input type="text" id="shareA" placeholder="Paste Share #1 (CAISSA-SHAMIR-2OF3-...)">
-      </div>
-      <div class="row" style="margin-bottom:6px;">
-        <input type="text" id="shareB" placeholder="Paste Share #2 (any other share)">
-        <button type="button" class="btn btn-sub" id="shamirRecoverBtn">Recover Passphrase</button>
-      </div>
-    </details>
+  <!-- TAB 2: INSPECT -->
+  <section class="panel" id="tab-inspect">
+    <div class="section-label">Integrity &amp; Header Inspection</div>
+    <p style="margin:0 0 14px;font-size:13px;color:var(--muted);line-height:1.55;">
+      Verify container structure, detect incomplete syncs or truncated transfers, and inspect metadata of any <code>.caissa</code>, <code>.csiv</code>, or <code>.cvault</code> file without decrypting it or entering your passphrase.
+    </p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+      <button type="button" class="btn btn-primary" id="inspectPickBtn">Select File to Inspect</button>
+      <button type="button" class="btn btn-secondary" id="inspectCurrentBtn">Inspect Currently Loaded File</button>
+    </div>
+    <div class="notice" id="inspectOut">No file inspected yet.</div>
+  </section>
 
-    <details>
-      <summary>Verify Security &amp; Transparency Proof <span id="wasmBadge" style="color:#94a3b8;font-weight:400;"></span></summary>
-      <ul>
-        <li><strong>Zero Servers / Zero Telemetry:</strong> All encryption runs inside your browser (works in Airplane Mode).</li>
-        <li><strong>Standard Mode (<code>CVA2</code>):</strong> PBKDF2-HMAC-SHA256 (600,000 iterations) + AES-256-GCM in authenticated 4 MB chunks (each chunk bound to filename, chunk index, &amp; final-chunk flag to prevent truncation/reordering).</li>
-        <li><strong>Experimental Mode (<code>CSIV2</code>):</strong> PBKDF2-HMAC-SHA256 (600,000 iterations) + 19 KB freestanding C99 <code>wasm32</code> (zero imports) in authenticated 4 MB SIV chunks, pinned SHA-256 integrity check, compiler-barrier CT, Valgrind CT (0 errors), OSS-Fuzz (0 crashes), not yet externally audited.</li>
-        <li><strong>Pinned WASM SHA-256:</strong> <code style="word-break:break-all;">d75e4e9e300117ce67c8b08ef8fa7a6f046c8d87d484fed5f24e05f7ef58751a</code></li>
-        <li><strong>Public Source &amp; CI (0 warnings):</strong> <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk" target="_blank" style="color:#38bdf8;">github.com/ahmed69boukhrouf-crypto/caissa-sdk</a></li>
-      </ul>
-      <div style="margin-top:8px;">
-        <button type="button" class="btn btn-sub" id="verifyWasmBtn">Verify WASM SHA-256 &amp; Save Proof</button>
-      </div>
-    </details>
-  </div>
+  <!-- TAB 3: SHAMIR KEY SPLIT -->
+  <section class="panel" id="tab-shamir">
+    <div class="section-label">Shamir 2-of-3 Secret Sharing (GF(256))</div>
+    <p style="margin:0 0 14px;font-size:13px;color:var(--muted);line-height:1.55;">
+      Eliminate single-point passphrase loss without trusting any cloud server. Split your current Vault passphrase into <strong>3 mathematical shares</strong>: any <strong>2 shares</strong> recover it; 1 share reveals <strong>0 bits</strong>.
+    </p>
+    <button type="button" class="btn btn-primary" id="shamirSplitBtn" style="margin-bottom:16px;">Split Current Passphrase (2-of-3)</button>
 
-  <div class="foot">
-    Built on <a href="./">CAISSA-2048 &amp; 4096</a> &bull;
-    <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/blob/main/DESIGN_RATIONALE.md" target="_blank">Design Rationale</a> &bull;
+    <div class="section-label">Recover from Any 2 Shares</div>
+    <div class="input-row">
+      <input type="text" id="shareA" placeholder="Share #1 (CAISSA-SHAMIR-2OF3-...)">
+    </div>
+    <div class="input-row" style="margin-bottom:12px;">
+      <input type="text" id="shareB" placeholder="Share #2 (any other share)">
+      <button type="button" class="btn btn-secondary" id="shamirRecoverBtn">Recover</button>
+    </div>
+    <div class="notice" id="shamirOut">Enter a passphrase in the Vault tab to split it, or paste 2 shares above to recover.</div>
+  </section>
+
+  <!-- TAB 4: AUDIT PROOF -->
+  <section class="panel" id="tab-audit">
+    <div class="section-label">Cryptographic Verification &amp; Transparency</div>
+    <div class="kv-list">
+      <div class="kv"><span>Hybrid Format (CHYB1)</span><strong>PBKDF2-600k &rarr; CAISSA-4096 SIV + AES-256-GCM (2 keys)</strong></div>
+      <div class="kv"><span>Pure Format (CSIV2)</span><strong>PBKDF2-600k &rarr; 19 KB Zero-Import WASM SIV (4 MB chunks)</strong></div>
+      <div class="kv"><span>Pinned WASM SHA-256</span><code>d75e4e9e300117ce67c8b08ef8fa7a6f046c8d87d484fed5f24e05f7ef58751a</code></div>
+      <div class="kv"><span>WASM Runtime Check</span><strong id="wasmBadge">Pending live check</strong></div>
+      <div class="kv"><span>Public Verification</span><strong>PractRand 1 TB (0 anomalies) &bull; Valgrind CT &bull; OSS-Fuzz</strong></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;margin-bottom:12px;">
+      <button type="button" class="btn btn-primary" id="verifyWasmBtn">Verify WASM SHA-256 &amp; Export Proof</button>
+    </div>
+    <div class="notice" id="auditOut">Click above to hash the loaded WASM binary against the pinned SHA-256 digest and save an offline receipt.</div>
+  </section>
+
+  <footer class="foot">
+    CAISSA Cryptography Suite &bull;
+    <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk" target="_blank">Open-Source SDK</a> &bull;
     <a href="https://doi.org/10.5281/zenodo.25724626" target="_blank">Zenodo v2 DOI</a> &bull;
     <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/blob/main/PRICING.md" target="_blank">Commercial License</a>
-  </div>
+  </footer>
 </div>
 
 <script type="module">
@@ -147,7 +255,7 @@
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').then(() => {
-      document.getElementById('offlineStatus').textContent = 'Offline-Ready PWA \u2022 0 Uploads';
+      document.getElementById('offlineStatus').textContent = 'Offline PWA';
     }).catch(() => {});
   }
 
@@ -165,36 +273,26 @@
   };
   window.addEventListener('appinstalled', () => { installBtn.style.display = 'none'; });
 
-  let engine = 'aes';
+  // Tab navigation
+  document.querySelectorAll('.tab').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    };
+  });
+
+  let engine = 'hybrid';
   let selectedFile = null;
   let caissaPromise = null;
   const EXPECTED_WASM_SHA256 = 'd75e4e9e300117ce67c8b08ef8fa7a6f046c8d87d484fed5f24e05f7ef58751a';
-
-  async function sha256Hex(buf) {
-    const dig = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
-    return Array.from(dig, (b) => b.toString(16).padStart(2, '0')).join('');
-  }
-
-  async function fetchVerifiedWasm() {
-    const res = await fetch('./caissa4096_siv.wasm');
-    if (!res.ok) throw new Error('Failed to load WASM binary');
-    const buf = await res.arrayBuffer();
-    const got = await sha256Hex(buf);
-    if (got !== EXPECTED_WASM_SHA256) {
-      throw new Error(`WASM SHA-256 mismatch! Expected ${EXPECTED_WASM_SHA256.slice(0,16)}..., got ${got.slice(0,16)}...`);
-    }
-    const badge = document.getElementById('wasmBadge');
-    if (badge) { badge.textContent = '\u2022 WASM SHA-256 Verified'; badge.style.color = '#86efac'; }
-    return { buf, sha256: got };
-  }
-
-  const getCaissa = () => (caissaPromise ||= fetchVerifiedWasm().then(({ buf }) => loadCaissa4096Wasm(buf)));
-
-  const CHUNK_SZ = 4 * 1024 * 1024; // 4 MB streaming chunks
-  const MAGIC_AES1 = new Uint8Array([0x43, 0x56, 0x41, 0x31]);       // "CVA1" (legacy single-shot)
-  const MAGIC_AES2 = new Uint8Array([0x43, 0x56, 0x41, 0x32]);       // "CVA2" (chunked stream)
-  const MAGIC_SIV1 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x31]); // "CSIV1" (legacy single-shot)
-  const MAGIC_SIV2 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x32]); // "CSIV2" (chunked stream)
+  const CHUNK_SZ = 4 * 1024 * 1024;
+  const MAGIC_HYB1 = new Uint8Array([0x43, 0x48, 0x59, 0x42, 0x31]); // "CHYB1"
+  const MAGIC_SIV2 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x32]); // "CSIV2"
+  const MAGIC_SIV1 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x31]); // "CSIV1"
+  const MAGIC_AES2 = new Uint8Array([0x43, 0x56, 0x41, 0x32]);       // "CVA2"
+  const MAGIC_AES1 = new Uint8Array([0x43, 0x56, 0x41, 0x31]);       // "CVA1"
 
   const log = document.getElementById('log');
   const passEl = document.getElementById('pass');
@@ -205,20 +303,43 @@
   const fileInput = document.getElementById('fileInput');
   const dropZone = document.getElementById('dropZone');
 
+  function setStatus(el, text, kind = '') {
+    el.textContent = text;
+    el.className = 'notice' + (kind ? ' ' + kind : '');
+  }
   function setProgress(pct) {
     if (pct < 0) { progWrap.style.display = 'none'; progBar.style.width = '0%'; return; }
     progWrap.style.display = 'block'; progBar.style.width = Math.min(100, pct) + '%';
   }
 
-  document.getElementById('modeAes').onclick = () => {
-    engine = 'aes';
-    document.getElementById('modeAes').classList.add('active');
-    document.getElementById('modeCaissa').classList.remove('active');
+  async function sha256Hex(buf) {
+    const dig = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+    return Array.from(dig, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function fetchVerifiedWasm() {
+    const res = await fetch('./caissa4096_siv.wasm');
+    if (!res.ok) throw new Error('Failed to fetch WASM binary');
+    const buf = await res.arrayBuffer();
+    const got = await sha256Hex(buf);
+    if (got !== EXPECTED_WASM_SHA256) {
+      throw new Error(`WASM SHA-256 mismatch! Expected ${EXPECTED_WASM_SHA256.slice(0,16)}..., got ${got.slice(0,16)}...`);
+    }
+    const badge = document.getElementById('wasmBadge');
+    if (badge) { badge.textContent = 'VERIFIED (exact match)'; badge.style.color = '#34d399'; }
+    return { buf, sha256: got };
+  }
+  const getCaissa = () => (caissaPromise ||= fetchVerifiedWasm().then(({ buf }) => loadCaissa4096Wasm(buf)));
+
+  document.getElementById('modeHybrid').onclick = () => {
+    engine = 'hybrid';
+    document.getElementById('modeHybrid').classList.add('active');
+    document.getElementById('modePure').classList.remove('active');
   };
-  document.getElementById('modeCaissa').onclick = () => {
-    engine = 'caissa';
-    document.getElementById('modeCaissa').classList.add('active');
-    document.getElementById('modeAes').classList.remove('active');
+  document.getElementById('modePure').onclick = () => {
+    engine = 'pure';
+    document.getElementById('modePure').classList.add('active');
+    document.getElementById('modeHybrid').classList.remove('active');
   };
 
   dropZone.onclick = () => fileInput.click();
@@ -251,28 +372,345 @@
   };
 
   document.getElementById('copyPass').onclick = async () => {
-    if (!passEl.value) { log.textContent = 'Nothing to copy yet.'; return; }
-    try { await navigator.clipboard.writeText(passEl.value); log.textContent = '[OK] Passphrase copied to clipboard.'; }
-    catch { log.textContent = 'Copy blocked by browser — tap Show and copy manually.'; }
+    if (!passEl.value) { setStatus(log, 'Nothing to copy yet.'); return; }
+    try { await navigator.clipboard.writeText(passEl.value); setStatus(log, 'Passphrase copied to clipboard.', 'ok'); }
+    catch { setStatus(log, 'Clipboard blocked — tap Show and copy manually.', 'err'); }
   };
 
   document.getElementById('recoveryBtn').onclick = () => {
-    if (!passEl.value) { log.textContent = 'Enter or generate a passphrase first.'; return; }
+    if (!passEl.value) { setStatus(log, 'Enter or generate a passphrase first.', 'err'); return; }
     const fname = selectedFile ? selectedFile.name : '(not selected yet)';
     const card = [
       '=== CAISSA VAULT — OFFLINE RECOVERY CARD ===',
-      'Keep this file safe & offline. Lost passphrases CANNOT be reset.',
+      'Keep this file offline and secure. Lost passphrases cannot be reset.',
       `Created:    ${new Date().toISOString()}`,
       `File:       ${fname}`,
-      `Engine:     ${engine === 'aes' ? 'Standard AES-256-GCM (CVA2)' : 'CAISSA-4096 SIV Stream (CSIV2)'}`,
+      `Engine:     ${engine === 'hybrid' ? 'CAISSA Hybrid (CAISSA-4096 SIV + AES-256)' : 'CAISSA-4096 Pure SIV (CSIV2)'}`,
       `Passphrase: ${passEl.value}`,
-      'Decrypt at: https://ahmed69boukhrouf-crypto.github.io/caissa-2048/vault.html'
+      'Vault URL:  https://ahmed69boukhrouf-crypto.github.io/caissa-2048/vault.html'
     ].join('\n');
     saveBlob([new TextEncoder().encode(card)], 'CAISSA_Recovery_Card.txt');
-    log.textContent = '[OK] Saved CAISSA_Recovery_Card.txt locally — store it safely offline.';
+    setStatus(log, 'Saved CAISSA_Recovery_Card.txt locally — store it offline.', 'ok');
   };
 
-  // --- GF(256) Shamir's Secret Sharing (2-of-3, AES poly 0x11b) ---
+  function updateMeter() {
+    const v = passEl.value;
+    let score = Math.min(100, v.length * 5);
+    if (/[A-Z]/.test(v) && /[a-z]/.test(v)) score = Math.min(100, score + 15);
+    if (/\d/.test(v) && /[^A-Za-z0-9]/.test(v)) score = Math.min(100, score + 15);
+    meterBar.style.width = (v.length ? score : 0) + '%';
+    meterBar.style.background = score < 45 ? '#f87171' : score < 75 ? '#fbbf24' : '#34d399';
+  }
+  passEl.oninput = updateMeter;
+
+  function saveBlob(parts, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
+  async function deriveBits(pass, salt, bitLen) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base, bitLen));
+  }
+  async function deriveAesKey(pass, salt) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+
+  function chunkIv(baseIv, idx) {
+    const iv = baseIv.slice();
+    const dv = new DataView(iv.buffer);
+    dv.setUint32(8, (dv.getUint32(8) ^ idx) >>> 0);
+    return iv;
+  }
+  function chunkAad(nameBytes, idx, isFinal) {
+    const aad = new Uint8Array(nameBytes.length + 5);
+    aad.set(nameBytes, 0);
+    new DataView(aad.buffer).setUint32(nameBytes.length, idx);
+    aad[nameBytes.length + 4] = isFinal ? 1 : 0;
+    return aad;
+  }
+
+  // ENCRYPT
+  document.getElementById('encBtn').onclick = async () => {
+    if (!selectedFile) { setStatus(log, 'Select or drop a file first.', 'err'); return; }
+    const pw = passEl.value;
+    if (pw.length < 8) { setStatus(log, 'Use a passphrase of at least 8 characters.', 'err'); return; }
+    try {
+      const t0 = performance.now();
+      const nameBytes = new TextEncoder().encode(selectedFile.name);
+      const totalChunks = Math.max(1, Math.ceil(selectedFile.size / CHUNK_SZ));
+
+      if (engine === 'hybrid') {
+        setStatus(log, 'Deriving dual independent keys (PBKDF2-600k) & running CAISSA Hybrid...');
+        setProgress(5);
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const baseIv = crypto.getRandomValues(new Uint8Array(12));
+        const raw64 = await deriveBits(pw, salt, 512);
+        const keyCaissa = raw64.slice(0, 32);
+        const keyAes = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['encrypt']);
+        raw64.fill(0);
+        try {
+          const caissa = await getCaissa();
+          // CHYB1(5) | nameLen(2) | name | salt(16) | baseIv(12) | chunkCount(4)
+          const hdr = new Uint8Array(5 + 2 + nameBytes.length + 16 + 12 + 4);
+          hdr.set(MAGIC_HYB1, 0);
+          hdr[5] = (nameBytes.length >> 8) & 255; hdr[6] = nameBytes.length & 255;
+          hdr.set(nameBytes, 7);
+          hdr.set(salt, 7 + nameBytes.length);
+          hdr.set(baseIv, 23 + nameBytes.length);
+          new DataView(hdr.buffer).setUint32(35 + nameBytes.length, totalChunks);
+
+          const parts = [hdr];
+          for (let i = 0; i < totalChunks; i++) {
+            const pt = new Uint8Array(await selectedFile.slice(i * CHUNK_SZ, Math.min(selectedFile.size, (i + 1) * CHUNK_SZ)).arrayBuffer());
+            const aad = chunkAad(nameBytes, i, i === totalChunks - 1);
+            const enc = caissa.sivEncrypt(keyCaissa, crypto.getRandomValues(new Uint8Array(16)), pt, aad);
+            const inner = new Uint8Array(48 + enc.ciphertext.length);
+            inner.set(enc.syntheticNonce, 0);
+            inner.set(enc.tag, 16);
+            inner.set(enc.ciphertext, 48);
+            const outer = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: aad }, keyAes, inner));
+            const lenBuf = new Uint8Array(4);
+            new DataView(lenBuf.buffer).setUint32(0, outer.length);
+            parts.push(lenBuf, outer);
+            setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
+          }
+          saveBlob(parts, selectedFile.name + '.caissa');
+          setStatus(log, `CAISSA Hybrid encrypted "${selectedFile.name}" (${selectedFile.size} B, ${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) in ${(performance.now() - t0).toFixed(0)} ms.\nSaved: ${selectedFile.name}.caissa`, 'ok');
+          setTimeout(() => setProgress(-1), 1500);
+        } finally { keyCaissa.fill(0); }
+      } else {
+        setStatus(log, 'Deriving key (PBKDF2-600k) & running CAISSA-4096 Pure SIV...');
+        setProgress(5);
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const key = await deriveBits(pw, salt, 256);
+        try {
+          const caissa = await getCaissa();
+          const hdr = new Uint8Array(5 + 2 + nameBytes.length + 16 + 4);
+          hdr.set(MAGIC_SIV2, 0);
+          hdr[5] = (nameBytes.length >> 8) & 255; hdr[6] = nameBytes.length & 255;
+          hdr.set(nameBytes, 7);
+          hdr.set(salt, 7 + nameBytes.length);
+          new DataView(hdr.buffer).setUint32(23 + nameBytes.length, totalChunks);
+
+          const parts = [hdr];
+          for (let i = 0; i < totalChunks; i++) {
+            const pt = new Uint8Array(await selectedFile.slice(i * CHUNK_SZ, Math.min(selectedFile.size, (i + 1) * CHUNK_SZ)).arrayBuffer());
+            const aad = chunkAad(nameBytes, i, i === totalChunks - 1);
+            const enc = caissa.sivEncrypt(key, crypto.getRandomValues(new Uint8Array(16)), pt, aad);
+            const lenBuf = new Uint8Array(4);
+            new DataView(lenBuf.buffer).setUint32(0, enc.ciphertext.length);
+            parts.push(lenBuf, enc.syntheticNonce, enc.tag, enc.ciphertext);
+            setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
+          }
+          saveBlob(parts, selectedFile.name + '.csiv');
+          setStatus(log, `CAISSA-4096 Pure SIV encrypted "${selectedFile.name}" (${selectedFile.size} B, ${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) in ${(performance.now() - t0).toFixed(0)} ms.\nSaved: ${selectedFile.name}.csiv`, 'ok');
+          setTimeout(() => setProgress(-1), 1500);
+        } finally { key.fill(0); }
+      }
+    } catch (e) {
+      setProgress(-1);
+      setStatus(log, 'Encryption failed: ' + e.message, 'err');
+    }
+  };
+
+  // DECRYPT (supports CHYB1, CSIV2, CSIV1, CVA2, CVA1)
+  document.getElementById('decBtn').onclick = async () => {
+    if (!selectedFile) { setStatus(log, 'Select or drop an encrypted file first.', 'err'); return; }
+    const pw = passEl.value;
+    if (!pw) { setStatus(log, 'Enter the passphrase used to encrypt this file.', 'err'); return; }
+    try {
+      const t0 = performance.now();
+      const head = new Uint8Array(await selectedFile.slice(0, 7).arrayBuffer());
+
+      if (selectedFile.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
+        setStatus(log, 'Detected CAISSA Hybrid (CHYB1). Verifying dual layers & decrypting...');
+        setProgress(5);
+        const nLen = (head[5] << 8) | head[6];
+        const hdr = new Uint8Array(await selectedFile.slice(0, 39 + nLen).arrayBuffer());
+        const nameBytes = hdr.slice(7, 7 + nLen);
+        const origName = new TextDecoder().decode(nameBytes);
+        const salt = hdr.slice(7 + nLen, 23 + nLen);
+        const baseIv = hdr.slice(23 + nLen, 35 + nLen);
+        const totalChunks = new DataView(hdr.buffer).getUint32(35 + nLen);
+        const raw64 = await deriveBits(pw, salt, 512);
+        const keyCaissa = raw64.slice(0, 32);
+        const keyAes = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['decrypt']);
+        raw64.fill(0);
+        try {
+          const caissa = await getCaissa();
+          let pos = 39 + nLen, totalPt = 0;
+          const parts = [];
+          for (let i = 0; i < totalChunks; i++) {
+            const lenB = new Uint8Array(await selectedFile.slice(pos, pos + 4).arrayBuffer());
+            const outerLen = new DataView(lenB.buffer).getUint32(0);
+            pos += 4;
+            const outer = new Uint8Array(await selectedFile.slice(pos, pos + outerLen).arrayBuffer());
+            pos += outerLen;
+            const aad = chunkAad(nameBytes, i, i === totalChunks - 1);
+            const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: aad }, keyAes, outer));
+            const pt = caissa.sivDecrypt(keyCaissa, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), aad);
+            if (!pt) throw new Error('Inner SIV verification failed');
+            totalPt += pt.length;
+            parts.push(pt);
+            setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
+          }
+          if (pos !== selectedFile.size) throw new Error('Trailing bytes');
+          saveBlob(parts, origName);
+          setStatus(log, `CAISSA Hybrid verified both layers (${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) & decrypted "${origName}" (${totalPt} B) in ${(performance.now() - t0).toFixed(0)} ms.`, 'ok');
+          setTimeout(() => setProgress(-1), 1500);
+        } finally { keyCaissa.fill(0); }
+      } else if (selectedFile.size >= 27 && MAGIC_SIV2.every((v, i) => head[i] === v)) {
+        setStatus(log, 'Detected CAISSA-4096 Pure Stream (CSIV2). Verifying & decrypting...');
+        setProgress(5);
+        const nLen = (head[5] << 8) | head[6];
+        const hdr = new Uint8Array(await selectedFile.slice(0, 27 + nLen).arrayBuffer());
+        const nameBytes = hdr.slice(7, 7 + nLen);
+        const origName = new TextDecoder().decode(nameBytes);
+        const salt = hdr.slice(7 + nLen, 23 + nLen);
+        const totalChunks = new DataView(hdr.buffer).getUint32(23 + nLen);
+        const key = await deriveBits(pw, salt, 256);
+        try {
+          const caissa = await getCaissa();
+          let pos = 27 + nLen, totalPt = 0;
+          const parts = [];
+          for (let i = 0; i < totalChunks; i++) {
+            const meta = new Uint8Array(await selectedFile.slice(pos, pos + 52).arrayBuffer());
+            if (meta.length !== 52) throw new Error('Truncated');
+            const ctLen = new DataView(meta.buffer).getUint32(0);
+            pos += 52;
+            const ct = new Uint8Array(await selectedFile.slice(pos, pos + ctLen).arrayBuffer());
+            if (ct.length !== ctLen) throw new Error('Truncated');
+            pos += ctLen;
+            const pt = caissa.sivDecrypt(key, meta.slice(4, 20), ct, meta.slice(20, 52), chunkAad(nameBytes, i, i === totalChunks - 1));
+            if (!pt) throw new Error('Auth failed');
+            totalPt += pt.length;
+            parts.push(pt);
+            setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
+          }
+          if (pos !== selectedFile.size) throw new Error('Trailing bytes');
+          saveBlob(parts, origName);
+          setStatus(log, `CAISSA-4096 Pure SIV verified (${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) & decrypted "${origName}" (${totalPt} B) in ${(performance.now() - t0).toFixed(0)} ms.`, 'ok');
+          setTimeout(() => setProgress(-1), 1500);
+        } finally { key.fill(0); }
+      } else if (selectedFile.size >= 38 && MAGIC_AES2.every((v, i) => head[i] === v)) {
+        setStatus(log, 'Detected Legacy Vault Stream (CVA2). Decrypting...');
+        setProgress(5);
+        const nLen = (head[4] << 8) | head[5];
+        const hdr = new Uint8Array(await selectedFile.slice(0, 38 + nLen).arrayBuffer());
+        const nameBytes = hdr.slice(6, 6 + nLen);
+        const origName = new TextDecoder().decode(nameBytes);
+        const salt = hdr.slice(6 + nLen, 22 + nLen);
+        const baseIv = hdr.slice(22 + nLen, 34 + nLen);
+        const totalChunks = new DataView(hdr.buffer).getUint32(34 + nLen);
+        const key = await deriveAesKey(pw, salt);
+        let pos = 38 + nLen, totalPt = 0;
+        const parts = [];
+        for (let i = 0; i < totalChunks; i++) {
+          const ctLen = new DataView(await selectedFile.slice(pos, pos + 4).arrayBuffer()).getUint32(0);
+          pos += 4;
+          const ct = new Uint8Array(await selectedFile.slice(pos, pos + ctLen).arrayBuffer());
+          pos += ctLen;
+          const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: chunkAad(nameBytes, i, i === totalChunks - 1) }, key, ct));
+          totalPt += pt.length; parts.push(pt);
+          setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
+        }
+        if (pos !== selectedFile.size) throw new Error('Trailing bytes');
+        saveBlob(parts, origName);
+        setStatus(log, `Verified & decrypted "${origName}" (${totalPt} B) in ${(performance.now() - t0).toFixed(0)} ms.`, 'ok');
+        setTimeout(() => setProgress(-1), 1500);
+      } else if (selectedFile.size >= 34 && MAGIC_AES1.every((v, i) => head[i] === v)) {
+        const raw = new Uint8Array(await selectedFile.arrayBuffer());
+        const nLen = (raw[4] << 8) | raw[5];
+        const nameBytes = raw.slice(6, 6 + nLen);
+        const key = await deriveAesKey(pw, raw.slice(6 + nLen, 22 + nLen));
+        const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(22 + nLen, 34 + nLen), additionalData: nameBytes }, key, raw.slice(34 + nLen)));
+        saveBlob([pt], new TextDecoder().decode(nameBytes));
+        setStatus(log, `Verified & decrypted legacy file (${pt.length} B) in ${(performance.now() - t0).toFixed(0)} ms.`, 'ok');
+      } else if (selectedFile.size >= 55 && MAGIC_SIV1.every((v, i) => head[i] === v)) {
+        const raw = new Uint8Array(await selectedFile.arrayBuffer());
+        const caissa = await getCaissa();
+        const nLen = (raw[5] << 8) | raw[6];
+        const nameBytes = raw.slice(7, 7 + nLen);
+        const key = caissa.hash(new TextEncoder().encode(pw), 32);
+        const pt = caissa.sivDecrypt(key, raw.slice(7 + nLen, 23 + nLen), raw.slice(55 + nLen), raw.slice(23 + nLen, 55 + nLen), nameBytes);
+        if (!pt) throw new Error('Auth failed');
+        saveBlob([pt], new TextDecoder().decode(nameBytes));
+        setStatus(log, `Verified & decrypted legacy CSIV1 file (${pt.length} B) in ${(performance.now() - t0).toFixed(0)} ms.`, 'ok');
+      } else {
+        setStatus(log, 'Unrecognized file format (expected .caissa, .csiv, or .cvault).', 'err');
+      }
+    } catch {
+      setProgress(-1);
+      setStatus(log, 'Authentication failed: wrong passphrase, tampered data, or truncated file.', 'err');
+    }
+  };
+
+  // INSPECT TAB
+  const inspectOut = document.getElementById('inspectOut');
+  async function runInspect(f) {
+    if (!f) { setStatus(inspectOut, 'Select a .caissa, .csiv, or .cvault file first.', 'err'); return; }
+    try {
+      const head = new Uint8Array(await f.slice(0, 7).arrayBuffer());
+      const fp = (await sha256Hex(await f.slice(0, Math.min(f.size, 4096)).arrayBuffer())).slice(0, 16);
+      const checkChunks = async (startPos, chunks, overhead) => {
+        let pos = startPos, ok = true;
+        for (let i = 0; i < chunks; i++) {
+          if (pos + overhead > f.size) { ok = false; break; }
+          const len = new DataView(await f.slice(pos, pos + 4).arrayBuffer()).getUint32(0);
+          pos += overhead + len;
+          if (pos > f.size) { ok = false; break; }
+        }
+        return ok && pos === f.size;
+      };
+      if (f.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
+        const nLen = (head[5] << 8) | head[6];
+        const hdr = new Uint8Array(await f.slice(0, 39 + nLen).arrayBuffer());
+        const name = new TextDecoder().decode(hdr.slice(7, 7 + nLen));
+        const chunks = new DataView(hdr.buffer).getUint32(35 + nLen);
+        const intact = await checkChunks(39 + nLen, chunks, 4);
+        setStatus(inspectOut, `Format: CAISSA Hybrid Cascade (CHYB1)\nOriginal File: ${name}\nChunks: ${chunks} | Size: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT (all chunk bounds match exact size)' : 'DAMAGED / TRUNCATED (incomplete transfer or sync conflict)'}`, intact ? 'ok' : 'err');
+      } else if (f.size >= 27 && MAGIC_SIV2.every((v, i) => head[i] === v)) {
+        const nLen = (head[5] << 8) | head[6];
+        const hdr = new Uint8Array(await f.slice(0, 27 + nLen).arrayBuffer());
+        const name = new TextDecoder().decode(hdr.slice(7, 7 + nLen));
+        const chunks = new DataView(hdr.buffer).getUint32(23 + nLen);
+        const intact = await checkChunks(27 + nLen, chunks, 52);
+        setStatus(inspectOut, `Format: CAISSA-4096 Pure Stream (CSIV2)\nOriginal File: ${name}\nChunks: ${chunks} | Size: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT (all chunk bounds match exact size)' : 'DAMAGED / TRUNCATED (incomplete transfer or sync conflict)'}`, intact ? 'ok' : 'err');
+      } else if (f.size >= 38 && MAGIC_AES2.every((v, i) => head[i] === v)) {
+        const nLen = (head[4] << 8) | head[5];
+        const hdr = new Uint8Array(await f.slice(0, 38 + nLen).arrayBuffer());
+        const name = new TextDecoder().decode(hdr.slice(6, 6 + nLen));
+        const chunks = new DataView(hdr.buffer).getUint32(34 + nLen);
+        const intact = await checkChunks(38 + nLen, chunks, 4);
+        setStatus(inspectOut, `Format: Legacy Vault Stream (CVA2)\nOriginal File: ${name}\nChunks: ${chunks} | Size: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT' : 'DAMAGED / TRUNCATED'}`, intact ? 'ok' : 'err');
+      } else if (f.size >= 34 && MAGIC_AES1.every((v, i) => head[i] === v)) {
+        const nLen = (head[4] << 8) | head[5];
+        const name = new TextDecoder().decode(await f.slice(6, 6 + nLen).arrayBuffer());
+        setStatus(inspectOut, `Format: Legacy CVA1 | File: ${name} | Size: ${f.size} B | ID: ${fp}`, 'ok');
+      } else if (f.size >= 55 && MAGIC_SIV1.every((v, i) => head[i] === v)) {
+        const nLen = (head[5] << 8) | head[6];
+        const name = new TextDecoder().decode(await f.slice(7, 7 + nLen).arrayBuffer());
+        setStatus(inspectOut, `Format: Legacy CSIV1 | File: ${name} | Size: ${f.size} B | ID: ${fp}`, 'ok');
+      } else {
+        setStatus(inspectOut, `Not a CAISSA encrypted container (${f.size} B, ID: ${fp}).`, 'err');
+      }
+    } catch (e) { setStatus(inspectOut, 'Inspection error: ' + e.message, 'err'); }
+  }
+  document.getElementById('inspectCurrentBtn').onclick = () => runInspect(selectedFile);
+  document.getElementById('inspectPickBtn').onclick = () => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.onchange = () => { if (inp.files[0]) { setFile(inp.files[0]); runInspect(inp.files[0]); } };
+    inp.click();
+  };
+
+  // SHAMIR 2-OF-3 TAB (GF(256), poly 0x11b)
+  const shamirOut = document.getElementById('shamirOut');
   function gfMul(a, b) {
     let p = 0;
     for (let i = 0; i < 8; i++) {
@@ -299,7 +737,7 @@
 
   document.getElementById('shamirSplitBtn').onclick = () => {
     const pw = passEl.value;
-    if (pw.length < 8) { log.textContent = 'Enter or generate a passphrase (min 8 chars) before splitting.'; return; }
+    if (pw.length < 8) { setStatus(shamirOut, 'Enter or generate a passphrase (min 8 chars) in the Vault tab first.', 'err'); return; }
     const secret = new TextEncoder().encode(pw);
     const slope = crypto.getRandomValues(new Uint8Array(secret.length));
     const shares = [1, 2, 3].map((x) => {
@@ -310,8 +748,7 @@
     slope.fill(0); secret.fill(0);
     const txt = [
       '=== CAISSA VAULT — SHAMIR 2-OF-3 RECOVERY SHARES ===',
-      'Store each share in a DIFFERENT place (e.g., Home, Trusted Person, USB).',
-      'Any 2 shares recover your passphrase. 1 share alone reveals ZERO bits.',
+      'Store each share in a DIFFERENT place. Any 2 shares recover your passphrase.',
       `Created: ${new Date().toISOString()}`,
       '',
       'SHARE 1: ' + shares[0],
@@ -319,7 +756,7 @@
       'SHARE 3: ' + shares[2]
     ].join('\n');
     saveBlob([new TextEncoder().encode(txt)], 'CAISSA_Shamir_3_Shares.txt');
-    log.textContent = `[PASS] Passphrase split into 3 GF(256) Shamir shares & saved to CAISSA_Shamir_3_Shares.txt.\nShare 1: ${shares[0]}\nShare 2: ${shares[1]}\nShare 3: ${shares[2]}`;
+    setStatus(shamirOut, `Saved CAISSA_Shamir_3_Shares.txt.\n\n1: ${shares[0]}\n2: ${shares[1]}\n3: ${shares[2]}`, 'ok');
   };
 
   document.getElementById('shamirRecoverBtn').onclick = () => {
@@ -331,11 +768,10 @@
       };
       const s1 = parseShare(document.getElementById('shareA').value);
       const s2 = parseShare(document.getElementById('shareB').value);
-      if (s1.x === s2.x) throw new Error('You must provide two DIFFERENT shares (e.g. #1 and #2).');
+      if (s1.x === s2.x) throw new Error('Provide two DIFFERENT shares (e.g. #1 and #2).');
       if (s1.y.length !== s2.y.length) throw new Error('Share lengths do not match.');
       const invD = gfInv(s1.x ^ s2.x);
-      const l1 = gfMul(s2.x, invD);
-      const l2 = gfMul(s1.x, invD);
+      const l1 = gfMul(s2.x, invD), l2 = gfMul(s1.x, invD);
       const out = new Uint8Array(s1.y.length);
       for (let i = 0; i < out.length; i++) out[i] = gfMul(s1.y[i], l1) ^ gfMul(s2.y[i], l2);
       passEl.value = new TextDecoder().decode(out);
@@ -343,12 +779,12 @@
       document.getElementById('togglePass').textContent = 'Hide';
       updateMeter();
       out.fill(0);
-      log.textContent = `[PASS] Passphrase mathematically reconstructed from Share #${s1.x} + Share #${s2.x} (100% offline).`;
-    } catch (e) {
-      log.textContent = '[ERROR] ' + e.message;
-    }
+      setStatus(shamirOut, `Passphrase reconstructed from Share #${s1.x} + Share #${s2.x} and loaded into the Vault tab.`, 'ok');
+    } catch (e) { setStatus(shamirOut, e.message, 'err'); }
   };
 
+  // AUDIT TAB
+  const auditOut = document.getElementById('auditOut');
   document.getElementById('verifyWasmBtn').onclick = async () => {
     try {
       const { buf, sha256 } = await fetchVerifiedWasm();
@@ -361,306 +797,8 @@
         'Status:   EXACT MATCH against pinned digest (0 bytes altered)'
       ].join('\n');
       saveBlob([new TextEncoder().encode(receipt)], 'CAISSA_WASM_Integrity_Proof.txt');
-      log.textContent = `[PASS] WASM SHA-256 verified (${buf.byteLength} B): ${sha256}\nSaved CAISSA_WASM_Integrity_Proof.txt.`;
-    } catch (e) {
-      log.textContent = '[ALERT] ' + e.message;
-    }
-  };
-
-  document.getElementById('inspectBtn').onclick = async () => {
-    if (!selectedFile) { log.textContent = 'Select a .cvault or .csiv file first to inspect.'; return; }
-    try {
-      const f = selectedFile;
-      const head = new Uint8Array(await f.slice(0, 7).arrayBuffer());
-      const fp = (await sha256Hex(await f.slice(0, Math.min(f.size, 4096)).arrayBuffer())).slice(0, 16);
-      if (f.size >= 38 && MAGIC_AES2.every((v, i) => head[i] === v)) {
-        const nLen = (head[4] << 8) | head[5];
-        const hdr = new Uint8Array(await f.slice(0, 38 + nLen).arrayBuffer());
-        const name = new TextDecoder().decode(hdr.slice(6, 6 + nLen));
-        const chunks = new DataView(hdr.buffer).getUint32(34 + nLen);
-        let pos = 38 + nLen, ok = true;
-        for (let i = 0; i < chunks; i++) {
-          if (pos + 4 > f.size) { ok = false; break; }
-          const ctLen = new DataView((await f.slice(pos, pos + 4).arrayBuffer())).getUint32(0);
-          pos += 4 + ctLen;
-          if (pos > f.size) { ok = false; break; }
-        }
-        const intact = ok && pos === f.size;
-        log.textContent = `[INSPECT] Format: Standard AES-256-GCM Stream (CVA2)\nOriginal Name: ${name}\nChunks: ${chunks} | Size: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT (all chunk bounds match exact file size)' : 'DAMAGED / TRUNCATED (sync conflict or incomplete transfer!)'}`;
-      } else if (f.size >= 27 && MAGIC_SIV2.every((v, i) => head[i] === v)) {
-        const nLen = (head[5] << 8) | head[6];
-        const hdr = new Uint8Array(await f.slice(0, 27 + nLen).arrayBuffer());
-        const name = new TextDecoder().decode(hdr.slice(7, 7 + nLen));
-        const chunks = new DataView(hdr.buffer).getUint32(23 + nLen);
-        let pos = 27 + nLen, ok = true;
-        for (let i = 0; i < chunks; i++) {
-          if (pos + 52 > f.size) { ok = false; break; }
-          const ctLen = new DataView((await f.slice(pos, pos + 4).arrayBuffer())).getUint32(0);
-          pos += 52 + ctLen;
-          if (pos > f.size) { ok = false; break; }
-        }
-        const intact = ok && pos === f.size;
-        log.textContent = `[INSPECT] Format: CAISSA-4096 SIV Stream (CSIV2)\nOriginal Name: ${name}\nChunks: ${chunks} | Size: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT (all chunk bounds match exact file size)' : 'DAMAGED / TRUNCATED (sync conflict or incomplete transfer!)'}`;
-      } else if (f.size >= 34 && MAGIC_AES1.every((v, i) => head[i] === v)) {
-        const nLen = (head[4] << 8) | head[5];
-        const name = new TextDecoder().decode(await f.slice(6, 6 + nLen).arrayBuffer());
-        log.textContent = `[INSPECT] Format: AES-256-GCM Legacy (CVA1) | Name: ${name} | Size: ${f.size} B | ID: ${fp}`;
-      } else if (f.size >= 55 && MAGIC_SIV1.every((v, i) => head[i] === v)) {
-        const nLen = (head[5] << 8) | head[6];
-        const name = new TextDecoder().decode(await f.slice(7, 7 + nLen).arrayBuffer());
-        log.textContent = `[INSPECT] Format: CAISSA-4096 SIV Legacy (CSIV1) | Name: ${name} | Size: ${f.size} B | ID: ${fp}`;
-      } else {
-        log.textContent = `[INSPECT] Not a CAISSA Vault file (${f.size} B, ID: ${fp}).`;
-      }
-    } catch (e) {
-      log.textContent = '[INSPECT ERROR] ' + e.message;
-    }
-  };
-
-  function updateMeter() {
-    const v = passEl.value;
-    let score = Math.min(100, v.length * 5);
-    if (/[A-Z]/.test(v) && /[a-z]/.test(v)) score = Math.min(100, score + 15);
-    if (/\d/.test(v) && /[^A-Za-z0-9]/.test(v)) score = Math.min(100, score + 15);
-    meterBar.style.width = (v.length ? score : 0) + '%';
-    meterBar.style.background = score < 45 ? '#ef4444' : score < 75 ? '#f59e0b' : '#22c55e';
-  }
-  passEl.oninput = updateMeter;
-
-  function saveBlob(parts, name) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' }));
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  }
-
-  async function deriveAesKey(pass, salt) {
-    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' },
-      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
-    );
-  }
-
-  async function deriveRawKey(pass, salt) {
-    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits(
-      { name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base, 256
-    );
-    return new Uint8Array(bits);
-  }
-
-  function chunkIv(baseIv, idx) {
-    const iv = baseIv.slice();
-    const dv = new DataView(iv.buffer);
-    dv.setUint32(8, (dv.getUint32(8) ^ idx) >>> 0);
-    return iv;
-  }
-
-  function chunkAad(nameBytes, idx, isFinal) {
-    const aad = new Uint8Array(nameBytes.length + 5);
-    aad.set(nameBytes, 0);
-    new DataView(aad.buffer).setUint32(nameBytes.length, idx);
-    aad[nameBytes.length + 4] = isFinal ? 1 : 0;
-    return aad;
-  }
-
-  document.getElementById('encBtn').onclick = async () => {
-    if (!selectedFile) { log.textContent = 'Select or drop a file first.'; return; }
-    const pw = passEl.value;
-    if (pw.length < 8) { log.textContent = 'Use a passphrase of at least 8 characters.'; return; }
-    try {
-      const t0 = performance.now();
-      const nameBytes = new TextEncoder().encode(selectedFile.name);
-
-      if (engine === 'aes') {
-        log.textContent = 'Deriving key (PBKDF2-SHA256 600,000 iterations)...';
-        setProgress(5);
-        const salt = crypto.getRandomValues(new Uint8Array(16));
-        const baseIv = crypto.getRandomValues(new Uint8Array(12));
-        const key = await deriveAesKey(pw, salt);
-        const totalChunks = Math.max(1, Math.ceil(selectedFile.size / CHUNK_SZ));
-        // Header: CVA2(4) | nameLen(2 BE) | name | salt(16) | baseIv(12) | chunkCount(4 BE)
-        const hdr = new Uint8Array(4 + 2 + nameBytes.length + 16 + 12 + 4);
-        hdr.set(MAGIC_AES2, 0);
-        hdr[4] = (nameBytes.length >> 8) & 255; hdr[5] = nameBytes.length & 255;
-        hdr.set(nameBytes, 6);
-        hdr.set(salt, 6 + nameBytes.length);
-        hdr.set(baseIv, 22 + nameBytes.length);
-        new DataView(hdr.buffer).setUint32(34 + nameBytes.length, totalChunks);
-
-        const parts = [hdr];
-        for (let i = 0; i < totalChunks; i++) {
-          const slice = selectedFile.slice(i * CHUNK_SZ, Math.min(selectedFile.size, (i + 1) * CHUNK_SZ));
-          const pt = new Uint8Array(await slice.arrayBuffer());
-          const isFinal = (i === totalChunks - 1);
-          const ct = new Uint8Array(await crypto.subtle.encrypt(
-            { name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: chunkAad(nameBytes, i, isFinal) }, key, pt
-          ));
-          const lenBuf = new Uint8Array(4);
-          new DataView(lenBuf.buffer).setUint32(0, ct.length);
-          parts.push(lenBuf, ct);
-          setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
-        }
-        saveBlob(parts, selectedFile.name + '.cvault');
-        log.textContent = `[PASS] Standard AES-256-GCM (${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) encrypted "${selectedFile.name}" (${selectedFile.size} B) in ${(performance.now() - t0).toFixed(0)} ms.\nSaved: ${selectedFile.name}.cvault (0 bytes uploaded)`;
-        setTimeout(() => setProgress(-1), 1500);
-      } else {
-        log.textContent = 'Deriving key (PBKDF2-SHA256 600k) & streaming CAISSA-4096 SIV (4 MB chunks)...';
-        setProgress(5);
-        const salt = crypto.getRandomValues(new Uint8Array(16));
-        const key = await deriveRawKey(pw, salt);
-        try {
-          const caissa = await getCaissa();
-          const totalChunks = Math.max(1, Math.ceil(selectedFile.size / CHUNK_SZ));
-          // Header: CSIV2(5) | nameLen(2 BE) | name | salt(16) | chunkCount(4 BE)
-          const hdr = new Uint8Array(5 + 2 + nameBytes.length + 16 + 4);
-          hdr.set(MAGIC_SIV2, 0);
-          hdr[5] = (nameBytes.length >> 8) & 255; hdr[6] = nameBytes.length & 255;
-          hdr.set(nameBytes, 7);
-          hdr.set(salt, 7 + nameBytes.length);
-          new DataView(hdr.buffer).setUint32(23 + nameBytes.length, totalChunks);
-
-          const parts = [hdr];
-          for (let i = 0; i < totalChunks; i++) {
-            const slice = selectedFile.slice(i * CHUNK_SZ, Math.min(selectedFile.size, (i + 1) * CHUNK_SZ));
-            const pt = new Uint8Array(await slice.arrayBuffer());
-            const isFinal = (i === totalChunks - 1);
-            const nonce = crypto.getRandomValues(new Uint8Array(16));
-            const enc = caissa.sivEncrypt(key, nonce, pt, chunkAad(nameBytes, i, isFinal));
-            const lenBuf = new Uint8Array(4);
-            new DataView(lenBuf.buffer).setUint32(0, enc.ciphertext.length);
-            parts.push(lenBuf, enc.syntheticNonce, enc.tag, enc.ciphertext);
-            setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
-          }
-          saveBlob(parts, selectedFile.name + '.csiv');
-          log.textContent = `[PASS] CAISSA-4096 SIV Stream (${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) encrypted "${selectedFile.name}" (${selectedFile.size} B) in ${(performance.now() - t0).toFixed(0)} ms.\nSaved: ${selectedFile.name}.csiv (0 bytes uploaded)`;
-          setTimeout(() => setProgress(-1), 1500);
-        } finally {
-          key.fill(0);
-        }
-      }
-    } catch (e) {
-      setProgress(-1);
-      log.textContent = '[ERROR] ' + e.message;
-    }
-  };
-
-  document.getElementById('decBtn').onclick = async () => {
-    if (!selectedFile) { log.textContent = 'Select or drop a .cvault or .csiv file first.'; return; }
-    const pw = passEl.value;
-    if (!pw) { log.textContent = 'Enter the passphrase used to encrypt this file.'; return; }
-    try {
-      const t0 = performance.now();
-      const head = new Uint8Array(await selectedFile.slice(0, 6).arrayBuffer());
-
-      if (selectedFile.size >= 38 && MAGIC_AES2.every((v, i) => head[i] === v)) {
-        log.textContent = 'Detected Standard AES-256-GCM Stream (CVA2). Deriving key & decrypting...';
-        setProgress(5);
-        const nLen = (head[4] << 8) | head[5];
-        const hdr = new Uint8Array(await selectedFile.slice(0, 38 + nLen).arrayBuffer());
-        const nameBytes = hdr.slice(6, 6 + nLen);
-        const origName = new TextDecoder().decode(nameBytes);
-        const salt = hdr.slice(6 + nLen, 22 + nLen);
-        const baseIv = hdr.slice(22 + nLen, 34 + nLen);
-        const totalChunks = new DataView(hdr.buffer).getUint32(34 + nLen);
-        const key = await deriveAesKey(pw, salt);
-
-        let pos = 38 + nLen;
-        let totalPt = 0;
-        const parts = [];
-        for (let i = 0; i < totalChunks; i++) {
-          const lenBytes = new Uint8Array(await selectedFile.slice(pos, pos + 4).arrayBuffer());
-          const ctLen = new DataView(lenBytes.buffer).getUint32(0);
-          pos += 4;
-          const ct = new Uint8Array(await selectedFile.slice(pos, pos + ctLen).arrayBuffer());
-          pos += ctLen;
-          const isFinal = (i === totalChunks - 1);
-          const pt = new Uint8Array(await crypto.subtle.decrypt(
-            { name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: chunkAad(nameBytes, i, isFinal) }, key, ct
-          ));
-          totalPt += pt.length;
-          parts.push(pt);
-          setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
-        }
-        if (pos !== selectedFile.size) throw new Error('Trailing data');
-        saveBlob(parts, origName);
-        log.textContent = `[PASS] AES-256-GCM authenticated (${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) & decrypted "${origName}" (${totalPt} B) in ${(performance.now() - t0).toFixed(0)} ms.`;
-        setTimeout(() => setProgress(-1), 1500);
-      } else if (selectedFile.size >= 34 && MAGIC_AES1.every((v, i) => head[i] === v)) {
-        const raw = new Uint8Array(await selectedFile.arrayBuffer());
-        const nLen = (raw[4] << 8) | raw[5];
-        const nameBytes = raw.slice(6, 6 + nLen);
-        const origName = new TextDecoder().decode(nameBytes);
-        const salt = raw.slice(6 + nLen, 22 + nLen);
-        const iv = raw.slice(22 + nLen, 34 + nLen);
-        const ct = raw.slice(34 + nLen);
-        const key = await deriveAesKey(pw, salt);
-        const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: nameBytes }, key, ct));
-        saveBlob([pt], origName);
-        log.textContent = `[PASS] AES-256-GCM (v1) authenticated & decrypted "${origName}" (${pt.length} B) in ${(performance.now() - t0).toFixed(0)} ms.`;
-      } else if (selectedFile.size >= 27 && MAGIC_SIV2.every((v, i) => head[i] === v)) {
-        log.textContent = 'Detected CAISSA-4096 SIV Stream (CSIV2). Deriving key & decrypting...';
-        setProgress(5);
-        const hdrHead = new Uint8Array(await selectedFile.slice(0, 7).arrayBuffer());
-        const nLen = (hdrHead[5] << 8) | hdrHead[6];
-        const hdr = new Uint8Array(await selectedFile.slice(0, 27 + nLen).arrayBuffer());
-        const nameBytes = hdr.slice(7, 7 + nLen);
-        const origName = new TextDecoder().decode(nameBytes);
-        const salt = hdr.slice(7 + nLen, 23 + nLen);
-        const totalChunks = new DataView(hdr.buffer).getUint32(23 + nLen);
-        const key = await deriveRawKey(pw, salt);
-        try {
-          const caissa = await getCaissa();
-          let pos = 27 + nLen;
-          let totalPt = 0;
-          const parts = [];
-          for (let i = 0; i < totalChunks; i++) {
-            const meta = new Uint8Array(await selectedFile.slice(pos, pos + 52).arrayBuffer());
-            if (meta.length !== 52) throw new Error('Truncated chunk');
-            const ctLen = new DataView(meta.buffer).getUint32(0);
-            const syn = meta.slice(4, 20);
-            const tag = meta.slice(20, 52);
-            pos += 52;
-            const ct = new Uint8Array(await selectedFile.slice(pos, pos + ctLen).arrayBuffer());
-            if (ct.length !== ctLen) throw new Error('Truncated ciphertext');
-            pos += ctLen;
-            const isFinal = (i === totalChunks - 1);
-            const pt = caissa.sivDecrypt(key, syn, ct, tag, chunkAad(nameBytes, i, isFinal));
-            if (!pt) throw new Error('Auth failed');
-            totalPt += pt.length;
-            parts.push(pt);
-            setProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
-          }
-          if (pos !== selectedFile.size) throw new Error('Trailing data');
-          saveBlob(parts, origName);
-          log.textContent = `[PASS] CAISSA-4096 SIV Stream verified (${totalChunks} chunk${totalChunks > 1 ? 's' : ''}) & decrypted "${origName}" (${totalPt} B) in ${(performance.now() - t0).toFixed(0)} ms.`;
-          setTimeout(() => setProgress(-1), 1500);
-        } finally {
-          key.fill(0);
-        }
-      } else if (selectedFile.size >= 55 && MAGIC_SIV1.every((v, i) => head[i] === v)) {
-        const raw = new Uint8Array(await selectedFile.arrayBuffer());
-        const caissa = await getCaissa();
-        const nLen = (raw[5] << 8) | raw[6];
-        const nameBytes = raw.slice(7, 7 + nLen);
-        const origName = new TextDecoder().decode(nameBytes);
-        const syn = raw.slice(7 + nLen, 23 + nLen);
-        const tag = raw.slice(23 + nLen, 55 + nLen);
-        const ct = raw.slice(55 + nLen);
-        const key = caissa.hash(new TextEncoder().encode(pw), 32);
-        const pt = caissa.sivDecrypt(key, syn, ct, tag, nameBytes);
-        if (!pt) { log.textContent = '[REJECTED] Wrong passphrase OR tampered file!'; return; }
-        saveBlob([pt], origName);
-        log.textContent = `[PASS] CAISSA-4096 SIV (v1) verified & decrypted "${origName}" (${pt.length} B) in ${(performance.now() - t0).toFixed(0)} ms.`;
-      } else {
-        log.textContent = '[REJECTED] Unknown file format (expected .cvault or .csiv).';
-      }
-    } catch {
-      setProgress(-1);
-      log.textContent = '[REJECTED] Authentication failed! Wrong passphrase OR tampered/truncated file.';
-    }
+      setStatus(auditOut, `WASM SHA-256 verified (${buf.byteLength} B): ${sha256}\nSaved CAISSA_WASM_Integrity_Proof.txt.`, 'ok');
+    } catch (e) { setStatus(auditOut, e.message, 'err'); }
   };
 </script>
 </body>
