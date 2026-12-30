@@ -129,6 +129,7 @@
       </div>
     </div>
     <div class="header-right">
+      <button type="button" class="btn btn-sm" id="lockBtn" title="Clear passphrase, shares & clipboard">Lock &amp; Wipe</button>
       <button type="button" class="install-btn" id="installBtn">Install App</button>
       <span class="status-pill"><span class="dot"></span><span id="offlineStatus">Local Only</span></span>
     </div>
@@ -177,13 +178,28 @@
       <button type="button" class="btn" id="genPass">Generate</button>
     </div>
     <div class="meter"><div id="meterBar"></div></div>
-    <div class="helper-bar">
-      <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);">
-        <input type="checkbox" id="directDisk" checked style="accent-color:#38bdf8;">
-        <span id="diskLabel">Direct-to-disk stream (zero-RAM for large files)</span>
-      </label>
+    <div class="helper-bar" style="margin-bottom:10px;">
+      <span id="keyfileStatus" style="color:var(--muted);">2FA Keyfile: None (optional extra 256-bit entropy)</span>
       <div class="helper-actions">
-        <button type="button" class="btn btn-sm" id="copyPass">Copy</button>
+        <button type="button" class="btn btn-sm" id="attachKeyfileBtn">Attach Keyfile</button>
+        <button type="button" class="btn btn-sm" id="genKeyfileBtn">New .key</button>
+        <button type="button" class="btn btn-sm" id="clearKeyfileBtn" style="display:none;">Clear</button>
+        <input type="file" id="keyfileInput" hidden>
+      </div>
+    </div>
+    <div class="helper-bar">
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);">
+          <input type="checkbox" id="stealthMode" checked style="accent-color:#38bdf8;">
+          <span>Zero-metadata stealth (encrypts &amp; hides filename)</span>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);">
+          <input type="checkbox" id="directDisk" checked style="accent-color:#38bdf8;">
+          <span id="diskLabel">Direct-to-disk stream (zero-RAM for large files)</span>
+        </label>
+      </div>
+      <div class="helper-actions">
+        <button type="button" class="btn btn-sm" id="copyPass">Copy (30s)</button>
         <button type="button" class="btn btn-sm" id="recoveryBtn">Recovery Card</button>
       </div>
     </div>
@@ -288,9 +304,14 @@
 
   let engine = 'hybrid';
   let selectedFiles = [];
+  let keyfileHash = null;
+  let keyfileName = '';
+  let clipTimer = null;
+  let idleTimer = null;
   let caissaPromise = null;
   const EXPECTED_WASM_SHA256 = 'd75e4e9e300117ce67c8b08ef8fa7a6f046c8d87d484fed5f24e05f7ef58751a';
   const CHUNK_SZ = 4 * 1024 * 1024;
+  const MAGIC_HYB2 = new Uint8Array([0x43, 0x48, 0x59, 0x42, 0x32]); // "CHYB2" (stealth zero-metadata)
   const MAGIC_HYB1 = new Uint8Array([0x43, 0x48, 0x59, 0x42, 0x31]); // "CHYB1"
   const MAGIC_SIV2 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x32]); // "CSIV2"
   const MAGIC_SIV1 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x31]); // "CSIV1"
@@ -307,12 +328,75 @@
   const fileInput = document.getElementById('fileInput');
   const dropZone = document.getElementById('dropZone');
   const directDiskEl = document.getElementById('directDisk');
+  const stealthEl = document.getElementById('stealthMode');
+  const keyfileInput = document.getElementById('keyfileInput');
+  const keyfileStatus = document.getElementById('keyfileStatus');
+  const clearKeyfileBtn = document.getElementById('clearKeyfileBtn');
   const hasFsAccess = typeof window.showSaveFilePicker === 'function';
   if (!hasFsAccess) {
     directDiskEl.checked = false;
     directDiskEl.disabled = true;
     document.getElementById('diskLabel').textContent = 'Streaming chunks (standard browser download)';
   }
+
+  function lockAndWipe(reason = 'Vault locked: passphrase, shares, keyfile & clipboard wiped from memory.') {
+    passEl.value = '';
+    passEl.type = 'password';
+    document.getElementById('togglePass').textContent = 'Show';
+    updateMeter();
+    document.getElementById('shareA').value = '';
+    document.getElementById('shareB').value = '';
+    if (keyfileHash) { keyfileHash.fill(0); keyfileHash = null; }
+    keyfileName = '';
+    keyfileStatus.textContent = '2FA Keyfile: None (optional extra 256-bit entropy)';
+    keyfileStatus.style.color = 'var(--muted)';
+    clearKeyfileBtn.style.display = 'none';
+    selectedFiles = [];
+    fileLabel.textContent = 'Select or drop one or multiple files';
+    fileSub.textContent = 'Supports batch queues & direct-to-disk streaming • Auto-detects .caissa / .csiv / .cvault';
+    if (clipTimer) { clearTimeout(clipTimer); clipTimer = null; }
+    navigator.clipboard?.writeText('').catch(() => {});
+    setStatus(log, reason);
+  }
+  document.getElementById('lockBtn').onclick = () => lockAndWipe();
+  function resetIdleTimer() {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (passEl.value || keyfileHash || selectedFiles.length) lockAndWipe('Auto-locked after 5 minutes of inactivity (secrets wiped from memory).');
+    }, 5 * 60 * 1000);
+  }
+  ['click', 'keydown', 'input', 'pointerdown'].forEach((ev) => window.addEventListener(ev, resetIdleTimer, { passive: true }));
+  resetIdleTimer();
+
+  document.getElementById('attachKeyfileBtn').onclick = () => keyfileInput.click();
+  keyfileInput.onchange = async () => {
+    const f = keyfileInput.files[0];
+    if (!f) return;
+    const dig = new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()));
+    keyfileHash = dig; keyfileName = f.name;
+    keyfileStatus.textContent = `2FA Keyfile active: ${f.name} (256-bit mixed)`;
+    keyfileStatus.style.color = 'var(--ok)';
+    clearKeyfileBtn.style.display = 'inline-block';
+    keyfileInput.value = '';
+  };
+  document.getElementById('genKeyfileBtn').onclick = async () => {
+    const rnd = crypto.getRandomValues(new Uint8Array(64));
+    saveBlob([rnd], 'CAISSA_2FA_Keyfile.key');
+    keyfileHash = new Uint8Array(await crypto.subtle.digest('SHA-256', rnd));
+    rnd.fill(0);
+    keyfileName = 'CAISSA_2FA_Keyfile.key';
+    keyfileStatus.textContent = '2FA Keyfile active: CAISSA_2FA_Keyfile.key (saved locally)';
+    keyfileStatus.style.color = 'var(--ok)';
+    clearKeyfileBtn.style.display = 'inline-block';
+    setStatus(log, 'Generated & activated CAISSA_2FA_Keyfile.key — keep it safe! Decryption requires BOTH passphrase + keyfile.', 'ok');
+  };
+  clearKeyfileBtn.onclick = () => {
+    if (keyfileHash) { keyfileHash.fill(0); keyfileHash = null; }
+    keyfileName = '';
+    keyfileStatus.textContent = '2FA Keyfile: None (optional extra 256-bit entropy)';
+    keyfileStatus.style.color = 'var(--muted)';
+    clearKeyfileBtn.style.display = 'none';
+  };
 
   function setStatus(el, text, kind = '') {
     el.textContent = text;
@@ -396,8 +480,16 @@
 
   document.getElementById('copyPass').onclick = async () => {
     if (!passEl.value) { setStatus(log, 'Nothing to copy yet.'); return; }
-    try { await navigator.clipboard.writeText(passEl.value); setStatus(log, 'Passphrase copied to clipboard.', 'ok'); }
-    catch { setStatus(log, 'Clipboard blocked — tap Show and copy manually.', 'err'); }
+    try {
+      await navigator.clipboard.writeText(passEl.value);
+      if (clipTimer) clearTimeout(clipTimer);
+      setStatus(log, 'Passphrase copied — clipboard will auto-wipe in 30 seconds for security.', 'ok');
+      clipTimer = setTimeout(async () => {
+        try { await navigator.clipboard.writeText(''); } catch {}
+        clipTimer = null;
+        setStatus(log, 'Clipboard auto-cleared after 30s (anti-infostealer protection).');
+      }, 30000);
+    } catch { setStatus(log, 'Clipboard blocked — tap Show and copy manually.', 'err'); }
   };
 
   document.getElementById('recoveryBtn').onclick = () => {
@@ -458,13 +550,36 @@
     };
   }
 
+  function buildSecretInput(pass) {
+    const pwBytes = new TextEncoder().encode(pass);
+    if (!keyfileHash) return pwBytes;
+    const combined = new Uint8Array(pwBytes.length + 1 + keyfileHash.length);
+    combined.set(pwBytes, 0);
+    combined[pwBytes.length] = 0;
+    combined.set(keyfileHash, pwBytes.length + 1);
+    return combined;
+  }
   async function deriveBits(pass, salt, bitLen) {
-    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
-    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base, bitLen));
+    const raw = buildSecretInput(pass);
+    try {
+      const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveBits']);
+      return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base, bitLen));
+    } finally { raw.fill(0); }
   }
   async function deriveAesKey(pass, salt) {
-    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
-    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    const raw = buildSecretInput(pass);
+    try {
+      const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    } finally { raw.fill(0); }
+  }
+
+  function stealthAad(salt, idx, isFinal) {
+    const aad = new Uint8Array(21);
+    aad.set(salt, 0);
+    new DataView(aad.buffer).setUint32(16, idx);
+    aad[20] = isFinal ? 1 : 0;
+    return aad;
   }
 
   function chunkIv(baseIv, idx) {
@@ -484,8 +599,11 @@
   async function encryptOneFile(file, pw, dirHandle, idxLabel) {
     const nameBytes = new TextEncoder().encode(file.name);
     const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SZ));
+    const useStealth = (engine === 'hybrid' && stealthEl.checked);
     const outExt = engine === 'hybrid' ? '.caissa' : '.csiv';
-    const sink = await openOutputSink(file.name + outExt, dirHandle);
+    const randTag = toHex(crypto.getRandomValues(new Uint8Array(6)));
+    const outName = useStealth ? `caissa_${randTag}.caissa` : (file.name + outExt);
+    const sink = await openOutputSink(outName, dirHandle);
     try {
       if (engine === 'hybrid') {
         const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -496,18 +614,35 @@
         raw64.fill(0);
         try {
           const caissa = await getCaissa();
-          const hdr = new Uint8Array(5 + 2 + nameBytes.length + 16 + 12 + 4);
-          hdr.set(MAGIC_HYB1, 0);
-          hdr[5] = (nameBytes.length >> 8) & 255; hdr[6] = nameBytes.length & 255;
-          hdr.set(nameBytes, 7);
-          hdr.set(salt, 7 + nameBytes.length);
-          hdr.set(baseIv, 23 + nameBytes.length);
-          new DataView(hdr.buffer).setUint32(35 + nameBytes.length, totalChunks);
-          await sink.write(hdr);
+          if (useStealth) {
+            // CHYB2(5) | salt(16) | baseIv(12) | chunkCount(4) — ZERO plaintext filename!
+            const hdr = new Uint8Array(37);
+            hdr.set(MAGIC_HYB2, 0);
+            hdr.set(salt, 5);
+            hdr.set(baseIv, 21);
+            new DataView(hdr.buffer).setUint32(33, totalChunks);
+            await sink.write(hdr);
+          } else {
+            const hdr = new Uint8Array(5 + 2 + nameBytes.length + 16 + 12 + 4);
+            hdr.set(MAGIC_HYB1, 0);
+            hdr[5] = (nameBytes.length >> 8) & 255; hdr[6] = nameBytes.length & 255;
+            hdr.set(nameBytes, 7);
+            hdr.set(salt, 7 + nameBytes.length);
+            hdr.set(baseIv, 23 + nameBytes.length);
+            new DataView(hdr.buffer).setUint32(35 + nameBytes.length, totalChunks);
+            await sink.write(hdr);
+          }
 
           for (let i = 0; i < totalChunks; i++) {
-            const pt = new Uint8Array(await file.slice(i * CHUNK_SZ, Math.min(file.size, (i + 1) * CHUNK_SZ)).arrayBuffer());
-            const aad = chunkAad(nameBytes, i, i === totalChunks - 1);
+            let pt = new Uint8Array(await file.slice(i * CHUNK_SZ, Math.min(file.size, (i + 1) * CHUNK_SZ)).arrayBuffer());
+            if (useStealth && i === 0) {
+              const wrapped = new Uint8Array(2 + nameBytes.length + pt.length);
+              wrapped[0] = (nameBytes.length >> 8) & 255; wrapped[1] = nameBytes.length & 255;
+              wrapped.set(nameBytes, 2);
+              wrapped.set(pt, 2 + nameBytes.length);
+              pt = wrapped;
+            }
+            const aad = useStealth ? stealthAad(salt, i, i === totalChunks - 1) : chunkAad(nameBytes, i, i === totalChunks - 1);
             const enc = caissa.sivEncrypt(keyCaissa, crypto.getRandomValues(new Uint8Array(16)), pt, aad);
             const inner = new Uint8Array(48 + enc.ciphertext.length);
             inner.set(enc.syntheticNonce, 0);
@@ -519,7 +654,7 @@
             await sink.write(lenBuf);
             await sink.write(outer);
             setProgress(Math.round(((i + 1) / totalChunks) * 100));
-            setStatus(log, `${idxLabel}Streaming "${file.name}" (${i + 1}/${totalChunks} chunks${sink.disk ? ', direct-to-disk' : ''})...`);
+            setStatus(log, `${idxLabel}Streaming "${file.name}" (${i + 1}/${totalChunks} chunks${useStealth ? ', stealth' : ''}${sink.disk ? ', direct-to-disk' : ''})...`);
           }
         } finally { keyCaissa.fill(0); }
       } else {
@@ -551,7 +686,7 @@
         } finally { key.fill(0); }
       }
       await sink.close();
-      return { bytes: file.size, chunks: totalChunks, disk: sink.disk, outName: file.name + outExt };
+      return { bytes: file.size, chunks: totalChunks, disk: sink.disk, outName };
     } catch (e) {
       await sink.abort().catch(() => {});
       throw e;
@@ -595,7 +730,45 @@
 
   async function decryptOneFile(file, pw, dirHandle, idxLabel) {
     const head = new Uint8Array(await file.slice(0, 7).arrayBuffer());
-    if (file.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
+    if (file.size >= 37 && MAGIC_HYB2.every((v, i) => head[i] === v)) {
+      const hdr = new Uint8Array(await file.slice(0, 37).arrayBuffer());
+      const salt = hdr.slice(5, 21);
+      const baseIv = hdr.slice(21, 33);
+      const totalChunks = new DataView(hdr.buffer).getUint32(33);
+      const raw64 = await deriveBits(pw, salt, 512);
+      const keyCaissa = raw64.slice(0, 32);
+      const keyAes = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['decrypt']);
+      raw64.fill(0);
+      let sink = null;
+      try {
+        const caissa = await getCaissa();
+        let pos = 37, totalPt = 0, origName = 'decrypted_file';
+        for (let i = 0; i < totalChunks; i++) {
+          const outerLen = new DataView(await file.slice(pos, pos + 4).arrayBuffer()).getUint32(0);
+          pos += 4;
+          const outer = new Uint8Array(await file.slice(pos, pos + outerLen).arrayBuffer());
+          pos += outerLen;
+          const aad = stealthAad(salt, i, i === totalChunks - 1);
+          const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: aad }, keyAes, outer));
+          let pt = caissa.sivDecrypt(keyCaissa, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), aad);
+          if (!pt) throw new Error('Inner SIV verification failed');
+          if (i === 0) {
+            const nLen = (pt[0] << 8) | pt[1];
+            origName = new TextDecoder().decode(pt.slice(2, 2 + nLen));
+            pt = pt.slice(2 + nLen);
+            sink = await openOutputSink(origName, dirHandle);
+          }
+          await sink.write(pt);
+          totalPt += pt.length;
+          setProgress(Math.round(((i + 1) / totalChunks) * 100));
+          setStatus(log, `${idxLabel}Verifying stealth layers for "${origName}" (${i + 1}/${totalChunks})...`);
+        }
+        if (pos !== file.size) throw new Error('Trailing bytes');
+        await sink.close();
+        return { origName, bytes: totalPt, disk: sink.disk };
+      } catch (e) { if (sink) await sink.abort().catch(() => {}); throw e; }
+      finally { keyCaissa.fill(0); }
+    } else if (file.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
       const nLen = (head[5] << 8) | head[6];
       const hdr = new Uint8Array(await file.slice(0, 39 + nLen).arrayBuffer());
       const nameBytes = hdr.slice(7, 7 + nLen);
@@ -772,7 +945,12 @@
         }
         return ok && pos === f.size;
       };
-      if (f.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
+      if (f.size >= 37 && MAGIC_HYB2.every((v, i) => head[i] === v)) {
+        const hdr = new Uint8Array(await f.slice(0, 37).arrayBuffer());
+        const chunks = new DataView(hdr.buffer).getUint32(33);
+        const intact = await checkChunks(37, chunks, 4);
+        setStatus(inspectOut, `Format: CAISSA Hybrid Stealth (CHYB2)\nOriginal File: [ENCRYPTED — Zero-Metadata Protected]\nChunks: ${chunks} | Size: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT (all chunk bounds match exact size)' : 'DAMAGED / TRUNCATED (incomplete transfer or sync conflict)'}`, intact ? 'ok' : 'err');
+      } else if (f.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
         const nLen = (head[5] << 8) | head[6];
         const hdr = new Uint8Array(await f.slice(0, 39 + nLen).arrayBuffer());
         const name = new TextDecoder().decode(hdr.slice(7, 7 + nLen));
