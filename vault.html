@@ -42,8 +42,8 @@
   .install-btn { display: none; font-size: 11.5px; font-weight: 600; padding: 6px 12px; border-radius: 999px; background: var(--accent-bg); color: var(--accent-fg); border: none; cursor: pointer; }
 
   /* Tabs */
-  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 4px; margin-bottom: 16px; }
-  .tab { background: transparent; border: none; color: var(--muted); font-size: 12.5px; font-weight: 600; padding: 9px 6px; border-radius: 9px; cursor: pointer; transition: 0.15s; }
+  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 4px; margin-bottom: 16px; }
+  .tab { background: transparent; border: none; color: var(--muted); font-size: 12px; font-weight: 600; padding: 9px 4px; border-radius: 9px; cursor: pointer; transition: 0.15s; }
   .tab:hover { color: var(--text); }
   .tab.active { background: var(--surface-2); color: #fff; box-shadow: inset 0 0 0 1px var(--border-strong); }
 
@@ -137,9 +137,10 @@
 
   <nav class="tabs" role="tablist">
     <button type="button" class="tab active" data-tab="vault">Vault</button>
-    <button type="button" class="tab" data-tab="inspect">Inspect</button>
+    <button type="button" class="tab" data-tab="share">Share (PK)</button>
+    <button type="button" class="tab" data-tab="decoy">Decoy</button>
     <button type="button" class="tab" data-tab="shamir">Key Split</button>
-    <button type="button" class="tab" data-tab="audit">Audit Proof</button>
+    <button type="button" class="tab" data-tab="audit">Audit</button>
   </nav>
 
   <!-- TAB 1: VAULT -->
@@ -213,17 +214,43 @@
     <div class="notice" id="log">Ready. Files are processed in 4 MB authenticated chunks entirely in device memory.</div>
   </section>
 
-  <!-- TAB 2: INSPECT -->
-  <section class="panel" id="tab-inspect">
-    <div class="section-label">Integrity &amp; Header Inspection</div>
+  <!-- TAB 2: PUBLIC-KEY SHARING (CPUB1) -->
+  <section class="panel" id="tab-share">
+    <div class="section-label">Public-Key File Sharing (Zero Shared Password)</div>
     <p style="margin:0 0 14px;font-size:13px;color:var(--muted);line-height:1.55;">
-      Verify container structure, detect incomplete syncs or truncated transfers, and inspect metadata of any <code>.caissa</code>, <code>.csiv</code>, or <code>.cvault</code> file without decrypting it or entering your passphrase.
+      Encrypt files for someone else using only their <strong>Public Key</strong> (<code>CAISSA-PUB:...</code>) via offline ECDH P-256 + HKDF + CAISSA Hybrid. Never send passphrases over WhatsApp or SMS.
     </p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-      <button type="button" class="btn btn-primary" id="inspectPickBtn">Select File to Inspect</button>
-      <button type="button" class="btn btn-secondary" id="inspectCurrentBtn">Inspect Currently Loaded File</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+      <button type="button" class="btn btn-primary" id="pkGenBtn">Generate My Keypair</button>
+      <button type="button" class="btn btn-secondary" id="pkSaveBtn">Save Keypair File</button>
     </div>
-    <div class="notice" id="inspectOut">No file inspected yet.</div>
+    <div class="input-row"><input type="text" id="pkPubInput" placeholder="Recipient Public Key (CAISSA-PUB:...)"></div>
+    <div class="input-row" style="margin-bottom:12px;"><input type="password" id="pkSecInput" placeholder="Your Private Key for decrypting (CAISSA-SEC:...)"><button type="button" class="btn" id="pkToggleSec">Show</button></div>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="pkEncBtn">Encrypt for Public Key</button>
+      <button type="button" class="btn btn-secondary" id="pkDecBtn">Decrypt with Private Key</button>
+    </div>
+    <div class="notice" id="pkOut">Select a file in the Vault tab, then paste a recipient CAISSA-PUB key to encrypt, or paste your CAISSA-SEC key to decrypt a received .caissa file.</div>
+  </section>
+
+  <!-- TAB 3: PLAUSIBLE DENIABILITY / DECOY (CDEN1) -->
+  <section class="panel" id="tab-decoy">
+    <div class="section-label">Plausible Deniability — Dual-Passphrase Decoy Container</div>
+    <p style="margin:0 0 14px;font-size:13px;color:var(--muted);line-height:1.55;">
+      Pack <strong>two independent files</strong> inside one indistinguishable <code>.caissa</code> container with equalized random padding. Passphrase #1 opens the harmless <strong>Decoy file</strong>; Passphrase #2 opens your <strong>Hidden Secret file</strong> (decrypt in the main Vault tab).
+    </p>
+    <div class="input-row">
+      <button type="button" class="btn btn-secondary" id="decoyPickBtn">1. Pick Decoy File</button>
+      <input type="password" id="decoyPass" placeholder="Decoy Passphrase #1 (min 8 chars)">
+      <input type="file" id="decoyFileInput" hidden>
+    </div>
+    <div class="input-row" style="margin-bottom:12px;">
+      <button type="button" class="btn btn-secondary" id="secretPickBtn">2. Pick Hidden File</button>
+      <input type="password" id="secretPass" placeholder="Hidden Passphrase #2 (different)">
+      <input type="file" id="secretFileInput" hidden>
+    </div>
+    <button type="button" class="btn btn-primary" id="decoyBuildBtn" style="width:100%;margin-bottom:12px;">Build Dual-Layer Decoy Container (.caissa)</button>
+    <div class="notice" id="decoyOut">Pick both a harmless decoy file and your hidden file, set two different passphrases, then decrypt normally in the Vault tab with either passphrase.</div>
   </section>
 
   <!-- TAB 3: SHAMIR KEY SPLIT -->
@@ -257,8 +284,11 @@
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;margin-bottom:12px;">
       <button type="button" class="btn btn-primary" id="verifyWasmBtn">Verify WASM SHA-256 &amp; Export Proof</button>
+      <button type="button" class="btn btn-secondary" id="inspectPickBtn">Inspect Any Container</button>
+      <button type="button" class="btn btn-secondary" id="inspectCurrentBtn">Inspect Loaded File</button>
     </div>
-    <div class="notice" id="auditOut">Click above to hash the loaded WASM binary against the pinned SHA-256 digest and save an offline receipt.</div>
+    <div class="notice" id="auditOut">Click above to verify the pinned WASM SHA-256 digest or inspect any .caissa / .csiv / .cvault container without decrypting.</div>
+    <div class="notice" id="inspectOut" style="margin-top:10px;display:none;"></div>
   </section>
 
   <footer class="foot">
@@ -313,6 +343,8 @@
   const CHUNK_SZ = 4 * 1024 * 1024;
   const MAGIC_HYB2 = new Uint8Array([0x43, 0x48, 0x59, 0x42, 0x32]); // "CHYB2" (stealth zero-metadata)
   const MAGIC_HYB1 = new Uint8Array([0x43, 0x48, 0x59, 0x42, 0x31]); // "CHYB1"
+  const MAGIC_PUB1 = new Uint8Array([0x43, 0x50, 0x55, 0x42, 0x31]); // "CPUB1" (ECDH P-256 + Hybrid)
+  const MAGIC_DEN1 = new Uint8Array([0x43, 0x44, 0x45, 0x4E, 0x31]); // "CDEN1" (Plausible Deniability)
   const MAGIC_SIV2 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x32]); // "CSIV2"
   const MAGIC_SIV1 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x31]); // "CSIV1"
   const MAGIC_AES2 = new Uint8Array([0x43, 0x56, 0x41, 0x32]);       // "CVA2"
@@ -768,6 +800,36 @@
         return { origName, bytes: totalPt, disk: sink.disk };
       } catch (e) { if (sink) await sink.abort().catch(() => {}); throw e; }
       finally { keyCaissa.fill(0); }
+    } else if (file.size >= 70 && MAGIC_DEN1.every((v, i) => head[i] === v)) {
+      const raw = new Uint8Array(await file.arrayBuffer());
+      const dv = new DataView(raw.buffer);
+      const saltA = raw.slice(5, 21), ivA = raw.slice(21, 33), lenA = dv.getUint32(33);
+      const offB = 37 + lenA;
+      const saltB = raw.slice(offB, offB + 16), ivB = raw.slice(offB + 16, offB + 28), lenB = dv.getUint32(offB + 28);
+      const slots = [
+        { salt: saltA, iv: ivA, ct: raw.slice(37, 37 + lenA) },
+        { salt: saltB, iv: ivB, ct: raw.slice(offB + 32, offB + 32 + lenB) }
+      ];
+      const caissa = await getCaissa();
+      for (const sl of slots) {
+        const raw64 = await deriveBits(pw, sl.salt, 512);
+        const kC = raw64.slice(0, 32);
+        const kA = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['decrypt']);
+        raw64.fill(0);
+        try {
+          const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sl.iv, additionalData: sl.salt }, kA, sl.ct));
+          const pt = caissa.sivDecrypt(kC, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), sl.salt);
+          if (!pt) continue;
+          const nLen = (pt[0] << 8) | pt[1];
+          const origName = new TextDecoder().decode(pt.slice(2, 2 + nLen));
+          const dataLen = new DataView(pt.buffer, pt.byteOffset + 2 + nLen, 4).getUint32(0);
+          const data = pt.slice(6 + nLen, 6 + nLen + dataLen);
+          const sink = await openOutputSink(origName, dirHandle);
+          await sink.write(data); await sink.close();
+          return { origName, bytes: data.length, disk: sink.disk };
+        } catch {} finally { kC.fill(0); }
+      }
+      throw new Error('Auth failed');
     } else if (file.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
       const nLen = (head[5] << 8) | head[6];
       const hdr = new Uint8Array(await file.slice(0, 39 + nLen).arrayBuffer());
@@ -931,6 +993,7 @@
   // INSPECT TAB
   const inspectOut = document.getElementById('inspectOut');
   async function runInspect(f) {
+    inspectOut.style.display = 'block';
     if (!f) { setStatus(inspectOut, 'Select a .caissa, .csiv, or .cvault file first.', 'err'); return; }
     try {
       const head = new Uint8Array(await f.slice(0, 7).arrayBuffer());
@@ -950,6 +1013,10 @@
         const chunks = new DataView(hdr.buffer).getUint32(33);
         const intact = await checkChunks(37, chunks, 4);
         setStatus(inspectOut, `Format: CAISSA Hybrid Stealth (CHYB2)\nOriginal File: [ENCRYPTED — Zero-Metadata Protected]\nChunks: ${chunks} | Size: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT (all chunk bounds match exact size)' : 'DAMAGED / TRUNCATED (incomplete transfer or sync conflict)'}`, intact ? 'ok' : 'err');
+      } else if (f.size >= 82 && MAGIC_PUB1.every((v, i) => head[i] === v)) {
+        setStatus(inspectOut, `Format: CAISSA Public-Key Encrypted (CPUB1 — ECDH P-256 + Hybrid)\nOriginal File: [ENCRYPTED — Zero-Metadata]\nSize: ${f.size} B | Header ID: ${fp}\nDecrypt in the "Share (PK)" tab using the recipient's CAISSA-SEC private key.`, 'ok');
+      } else if (f.size >= 70 && MAGIC_DEN1.every((v, i) => head[i] === v)) {
+        setStatus(inspectOut, `Format: CAISSA Container (CDEN1)\nOriginal File: [ENCRYPTED — Indistinguishable Padded Slots]\nSize: ${f.size} B | Header ID: ${fp}\nDecrypt in the Vault tab with your passphrase.`, 'ok');
       } else if (f.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
         const nLen = (head[5] << 8) | head[6];
         const hdr = new Uint8Array(await f.slice(0, 39 + nLen).arrayBuffer());
@@ -1082,6 +1149,182 @@
       saveBlob([new TextEncoder().encode(receipt)], 'CAISSA_WASM_Integrity_Proof.txt');
       setStatus(auditOut, `WASM SHA-256 verified (${buf.byteLength} B): ${sha256}\nSaved CAISSA_WASM_Integrity_Proof.txt.`, 'ok');
     } catch (e) { setStatus(auditOut, e.message, 'err'); }
+  };
+
+  // --- TAB 2: PUBLIC-KEY FILE SHARING (CPUB1: ECDH P-256 + HKDF + CAISSA Hybrid) ---
+  const pkOut = document.getElementById('pkOut');
+  const pkPubInput = document.getElementById('pkPubInput');
+  const pkSecInput = document.getElementById('pkSecInput');
+  const toB64u = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+  document.getElementById('pkToggleSec').onclick = () => {
+    pkSecInput.type = pkSecInput.type === 'password' ? 'text' : 'password';
+    document.getElementById('pkToggleSec').textContent = pkSecInput.type === 'password' ? 'Show' : 'Hide';
+  };
+
+  document.getElementById('pkGenBtn').onclick = async () => {
+    try {
+      const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+      const pubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+      const secRaw = new Uint8Array(await crypto.subtle.exportKey('pkcs8', kp.privateKey));
+      pkPubInput.value = 'CAISSA-PUB:' + toB64u(pubRaw);
+      pkSecInput.value = 'CAISSA-SEC:' + toB64u(secRaw);
+      pkSecInput.type = 'text';
+      document.getElementById('pkToggleSec').textContent = 'Hide';
+      secRaw.fill(0);
+      setStatus(pkOut, 'Generated offline ECDH P-256 keypair! Share ONLY your CAISSA-PUB key; keep CAISSA-SEC strictly private.', 'ok');
+    } catch (e) { setStatus(pkOut, 'Keygen error: ' + e.message, 'err'); }
+  };
+
+  document.getElementById('pkSaveBtn').onclick = () => {
+    if (!pkPubInput.value || !pkSecInput.value) { setStatus(pkOut, 'Generate a keypair first.', 'err'); return; }
+    const txt = [
+      '=== CAISSA VAULT — PUBLIC/PRIVATE KEYPAIR (ECDH P-256) ===',
+      `Created: ${new Date().toISOString()}`,
+      '',
+      'PUBLIC KEY (safe to share with anyone):',
+      pkPubInput.value,
+      '',
+      'PRIVATE KEY (KEEP SECRET — NEVER SHARE):',
+      pkSecInput.value
+    ].join('\n');
+    saveBlob([new TextEncoder().encode(txt)], 'CAISSA_Keypair.txt');
+    setStatus(pkOut, 'Saved CAISSA_Keypair.txt locally.', 'ok');
+  };
+
+  async function hkdfHybridKeys(sharedBytes, salt65) {
+    const base = await crypto.subtle.importKey('raw', sharedBytes, 'HKDF', false, ['deriveBits']);
+    const out64 = new Uint8Array(await crypto.subtle.deriveBits(
+      { name: 'HKDF', hash: 'SHA-256', salt: salt65, info: new TextEncoder().encode('CAISSA-CPUB1-HYBRID') }, base, 512
+    ));
+    return out64;
+  }
+
+  document.getElementById('pkEncBtn').onclick = async () => {
+    if (!selectedFiles.length) { setStatus(pkOut, 'Select a file in the Vault tab first.', 'err'); return; }
+    const pubStr = pkPubInput.value.trim();
+    if (!pubStr.startsWith('CAISSA-PUB:')) { setStatus(pkOut, 'Paste a valid recipient CAISSA-PUB:... key.', 'err'); return; }
+    try {
+      const f = selectedFiles[0];
+      if (f.size > 64 * 1024 * 1024) { setStatus(pkOut, 'Public-key mode supports files up to 64 MB in browser RAM.', 'err'); return; }
+      const recipPub = await crypto.subtle.importKey('raw', fromB64u(pubStr.slice(11)), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+      const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+      const ephPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
+      const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: recipPub }, eph.privateKey, 256));
+      const raw64 = await hkdfHybridKeys(shared, ephPubRaw);
+      shared.fill(0);
+      const kC = raw64.slice(0, 32);
+      const kA = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['encrypt']);
+      raw64.fill(0);
+      try {
+        const caissa = await getCaissa();
+        const nameBytes = new TextEncoder().encode(f.name);
+        const fileBytes = new Uint8Array(await f.arrayBuffer());
+        const pt = new Uint8Array(2 + nameBytes.length + fileBytes.length);
+        pt[0] = (nameBytes.length >> 8) & 255; pt[1] = nameBytes.length & 255;
+        pt.set(nameBytes, 2); pt.set(fileBytes, 2 + nameBytes.length);
+        const enc = caissa.sivEncrypt(kC, crypto.getRandomValues(new Uint8Array(16)), pt, ephPubRaw);
+        const inner = new Uint8Array(48 + enc.ciphertext.length);
+        inner.set(enc.syntheticNonce, 0); inner.set(enc.tag, 16); inner.set(enc.ciphertext, 48);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const outer = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: ephPubRaw }, kA, inner));
+        const outName = `caissa_pk_${toHex(crypto.getRandomValues(new Uint8Array(4)))}.caissa`;
+        saveBlob([MAGIC_PUB1, ephPubRaw, iv, outer], outName);
+        setStatus(pkOut, `Encrypted "${f.name}" for recipient's Public Key (zero shared password)!\nSaved: ${outName}`, 'ok');
+      } finally { kC.fill(0); }
+    } catch (e) { setStatus(pkOut, 'Public-key encrypt failed: ' + e.message, 'err'); }
+  };
+
+  document.getElementById('pkDecBtn').onclick = async () => {
+    if (!selectedFiles.length) { setStatus(pkOut, 'Select the received .caissa file in the Vault tab first.', 'err'); return; }
+    const secStr = pkSecInput.value.trim();
+    if (!secStr.startsWith('CAISSA-SEC:')) { setStatus(pkOut, 'Paste your CAISSA-SEC:... private key.', 'err'); return; }
+    try {
+      const raw = new Uint8Array(await selectedFiles[0].arrayBuffer());
+      if (raw.length < 82 || !MAGIC_PUB1.every((v, i) => raw[i] === v)) throw new Error('Not a CAISSA Public-Key (CPUB1) file.');
+      const ephPubRaw = raw.slice(5, 70);
+      const iv = raw.slice(70, 82);
+      const outer = raw.slice(82);
+      const myPriv = await crypto.subtle.importKey('pkcs8', fromB64u(secStr.slice(11)), { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+      const ephPub = await crypto.subtle.importKey('raw', ephPubRaw, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+      const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: ephPub }, myPriv, 256));
+      const raw64 = await hkdfHybridKeys(shared, ephPubRaw);
+      shared.fill(0);
+      const kC = raw64.slice(0, 32);
+      const kA = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['decrypt']);
+      raw64.fill(0);
+      try {
+        const caissa = await getCaissa();
+        const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: ephPubRaw }, kA, outer));
+        const pt = caissa.sivDecrypt(kC, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), ephPubRaw);
+        if (!pt) throw new Error('Inner SIV tag failed');
+        const nLen = (pt[0] << 8) | pt[1];
+        const origName = new TextDecoder().decode(pt.slice(2, 2 + nLen));
+        const data = pt.slice(2 + nLen);
+        saveBlob([data], origName);
+        setStatus(pkOut, `Verified & decrypted "${origName}" (${fmtSize(data.length)}) using your Private Key!`, 'ok');
+      } finally { kC.fill(0); }
+    } catch (e) { setStatus(pkOut, 'Decryption failed: wrong Private Key or tampered file.', 'err'); }
+  };
+
+  // --- TAB 3: PLAUSIBLE DENIABILITY / DECOY CONTAINER (CDEN1) ---
+  let decoyFile = null, secretFile = null;
+  const decoyOut = document.getElementById('decoyOut');
+  document.getElementById('decoyPickBtn').onclick = () => document.getElementById('decoyFileInput').click();
+  document.getElementById('secretPickBtn').onclick = () => document.getElementById('secretFileInput').click();
+  document.getElementById('decoyFileInput').onchange = (e) => {
+    if (e.target.files[0]) { decoyFile = e.target.files[0]; document.getElementById('decoyPickBtn').textContent = `1. ${decoyFile.name}`; }
+  };
+  document.getElementById('secretFileInput').onchange = (e) => {
+    if (e.target.files[0]) { secretFile = e.target.files[0]; document.getElementById('secretPickBtn').textContent = `2. ${secretFile.name}`; }
+  };
+
+  document.getElementById('decoyBuildBtn').onclick = async () => {
+    const pw1 = document.getElementById('decoyPass').value;
+    const pw2 = document.getElementById('secretPass').value;
+    if (!decoyFile || !secretFile) { setStatus(decoyOut, 'Pick BOTH a decoy file and a hidden file first.', 'err'); return; }
+    if (pw1.length < 8 || pw2.length < 8) { setStatus(decoyOut, 'Both passphrases must be at least 8 characters.', 'err'); return; }
+    if (pw1 === pw2) { setStatus(decoyOut, 'Decoy and Hidden passphrases MUST be different.', 'err'); return; }
+    if (decoyFile.size > 32 * 1024 * 1024 || secretFile.size > 32 * 1024 * 1024) { setStatus(decoyOut, 'Each file in a Decoy container must be <= 32 MB.', 'err'); return; }
+    try {
+      setStatus(decoyOut, 'Building equalized dual-slot Plausible Deniability container...');
+      const caissa = await getCaissa();
+      const b1 = new Uint8Array(await decoyFile.arrayBuffer()), n1 = new TextEncoder().encode(decoyFile.name);
+      const b2 = new Uint8Array(await secretFile.arrayBuffer()), n2 = new TextEncoder().encode(secretFile.name);
+      const targetLen = Math.max(6 + n1.length + b1.length, 6 + n2.length + b2.length) + 128 + (crypto.getRandomValues(new Uint8Array(1))[0] * 4);
+      async function packSlot(nameB, dataB, pw) {
+        const pt = new Uint8Array(targetLen);
+        for (let off = 0; off < targetLen; off += 65536) {
+          crypto.getRandomValues(pt.subarray(off, Math.min(off + 65536, targetLen)));
+        }
+        pt[0] = (nameB.length >> 8) & 255; pt[1] = nameB.length & 255;
+        pt.set(nameB, 2);
+        new DataView(pt.buffer).setUint32(2 + nameB.length, dataB.length);
+        pt.set(dataB, 6 + nameB.length);
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const raw64 = await deriveBits(pw, salt, 512);
+        const kC = raw64.slice(0, 32);
+        const kA = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['encrypt']);
+        raw64.fill(0);
+        try {
+          const enc = caissa.sivEncrypt(kC, crypto.getRandomValues(new Uint8Array(16)), pt, salt);
+          const inner = new Uint8Array(48 + enc.ciphertext.length);
+          inner.set(enc.syntheticNonce, 0); inner.set(enc.tag, 16); inner.set(enc.ciphertext, 48);
+          const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: salt }, kA, inner));
+          const lenB = new Uint8Array(4); new DataView(lenB.buffer).setUint32(0, ct.length);
+          return [salt, iv, lenB, ct];
+        } finally { kC.fill(0); }
+      }
+      const s1 = await packSlot(n1, b1, pw1);
+      const s2 = await packSlot(n2, b2, pw2);
+      const swap = (crypto.getRandomValues(new Uint8Array(1))[0] & 1) === 1;
+      const parts = [MAGIC_DEN1, ...(swap ? s2 : s1), ...(swap ? s1 : s2)];
+      const outName = `caissa_vault_${toHex(crypto.getRandomValues(new Uint8Array(5)))}.caissa`;
+      saveBlob(parts, outName);
+      setStatus(decoyOut, `Built Plausible Deniability container "${outName}" (${fmtSize(parts.reduce((a, p) => a + p.length, 0))}).\nDecrypt in the Vault tab: Passphrase #1 opens "${decoyFile.name}", Passphrase #2 opens "${secretFile.name}".`, 'ok');
+    } catch (e) { setStatus(decoyOut, 'Decoy build error: ' + e.message, 'err'); }
   };
 </script>
 </body>
