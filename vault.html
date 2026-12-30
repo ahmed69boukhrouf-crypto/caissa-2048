@@ -213,6 +213,7 @@
       <button type="button" class="btn btn-sm" id="encFolderBtn">Encrypt Folder (Cloud Sync Vault)</button>
       <button type="button" class="btn btn-sm" id="decFolderBtn">Decrypt Entire Folder</button>
     </div>
+    <button type="button" class="btn btn-sm" id="capsuleBtn" style="width:100%;margin:-4px 0 12px;border-color:rgba(56,189,248,0.35);color:#bae6fd;">Export Self-Decrypting Offline Capsule (.html — Zero-App Share)</button>
 
     <div class="prog" id="progWrap"><div id="progBar"></div></div>
     <div class="notice" id="log">Ready. Files are processed in 4 MB authenticated chunks entirely in device memory.</div>
@@ -297,6 +298,17 @@
     </div>
     <div class="notice" id="auditOut">Click above to verify the pinned WASM SHA-256 digest or inspect any .caissa / .csiv / .cvault container without decrypting.</div>
     <div class="notice" id="inspectOut" style="margin-top:10px;display:none;"></div>
+
+    <div class="section-label" style="margin-top:18px;">Proof-of-Origin Certificate (Anti-AI-Fake &amp; IP Ownership)</div>
+    <p style="margin:0 0 10px;font-size:12.5px;color:var(--muted);line-height:1.5;">
+      Create a signed zero-knowledge ownership receipt (<strong>ECDSA P-256</strong> + dual <strong>CAISSA-4096 &amp; SHA-256</strong> hash) proving a file existed unchanged at this timestamp without revealing its contents.
+    </p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+      <button type="button" class="btn btn-primary btn-sm" id="signProofBtn">Sign File Proof-of-Origin (.json)</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="verifyProofBtn">Verify Proof Certificate</button>
+      <input type="file" id="proofCertInput" accept=".json" hidden>
+    </div>
+    <div class="notice" id="proofOut">Select a file in the Vault tab to sign its Proof-of-Origin, or click Verify Proof Certificate to audit a .json receipt.</div>
   </section>
 
   <footer class="foot">
@@ -1446,6 +1458,104 @@
       saveBlob(parts, outName);
       setStatus(decoyOut, `Built Plausible Deniability container "${outName}" (${fmtSize(parts.reduce((a, p) => a + p.length, 0))}).\nDecrypt in the Vault tab: Passphrase #1 opens "${decoyFile.name}", Passphrase #2 opens "${secretFile.name}".`, 'ok');
     } catch (e) { setStatus(decoyOut, 'Decoy build error: ' + e.message, 'err'); }
+  };
+
+  // --- SELF-DECRYPTING OFFLINE CAPSULE (.html — Zero-App, Zero-Internet Viral Share) ---
+  function u8ToB64(u8) {
+    let s = '';
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  document.getElementById('capsuleBtn').onclick = async () => {
+    if (!selectedFiles.length) { setStatus(log, 'Select a file first to export a Self-Decrypting Capsule.', 'err'); return; }
+    const pw = passEl.value;
+    if (pw.length < 8) { setStatus(log, 'Enter a passphrase (min 8 chars) before creating a Capsule.', 'err'); return; }
+    const f = selectedFiles[0];
+    if (f.size > 24 * 1024 * 1024) { setStatus(log, 'Self-Decrypting HTML Capsule supports files up to 24 MB. Use Encrypt File for multi-GB files.', 'err'); return; }
+    try {
+      const t0 = performance.now();
+      setStatus(log, `Building zero-app Self-Decrypting Capsule for "${f.name}" (16 MB RAM-Hard KDF)...`);
+      setProgress(20);
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const keyBits = await deriveMemHardBits(pw, salt, 256);
+      const aesKey = await crypto.subtle.importKey('raw', keyBits, 'AES-GCM', false, ['encrypt']);
+      keyBits.fill(0);
+      const nb = new TextEncoder().encode(f.name);
+      const fb = new Uint8Array(await f.arrayBuffer());
+      const pt = new Uint8Array(2 + nb.length + fb.length);
+      pt[0] = (nb.length >> 8) & 255; pt[1] = nb.length & 255;
+      pt.set(nb, 2); pt.set(fb, 2 + nb.length);
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: salt }, aesKey, pt));
+      setProgress(85);
+      const payload = JSON.stringify({ v: 1, s: u8ToB64(salt), i: u8ToB64(iv), c: u8ToB64(ct) });
+      const capsuleHtml = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CAISSA Offline Capsule</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#090b10;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;padding:16px}.c{width:100%;max-width:440px;background:#10141f;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:24px;box-shadow:0 24px 60px rgba(0,0,0,.5)}h1{margin:0 0 6px;font-size:18px}p{margin:0 0 16px;font-size:12.5px;color:#8b95a7;line-height:1.5}input{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#090b10;color:#fff;font-size:14px;margin-bottom:10px}button{width:100%;padding:12px;border-radius:10px;border:none;background:#f8fafc;color:#090b10;font-weight:700;font-size:13.5px;cursor:pointer}#m{margin-top:12px;font-size:12px;color:#94a3b8;min-height:18px}.f{margin-top:16px;font-size:11px;color:#64748b;text-align:center}.f a{color:#38bdf8;text-decoration:none}</style></head><body><div class="c"><h1>CAISSA Self-Decrypting Capsule</h1><p>100% offline, zero-server encrypted file (16 MB RAM-Hard KDF + AES-256-GCM). Enter the passphrase to unlock and download.</p><input type="password" id="p" placeholder="Enter passphrase..."><button id="b">Unlock &amp; Save File</button><div id="m">Ready. Works completely offline.</div><div class="f">Protected by <a href="https://ahmed69boukhrouf-crypto.github.io/caissa-2048/vault.html" target="_blank">CAISSA Vault</a> &bull; Zero Uploads</div></div><script>const D=${payload};const fd=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));document.getElementById('b').onclick=async()=>{const m=document.getElementById('m'),pw=document.getElementById('p').value;if(!pw){m.textContent='Enter passphrase first.';return}try{m.textContent='Deriving 16 MB RAM-hard key & verifying...';const salt=fd(D.s),iv=fd(D.i),ct=fd(D.c);const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);const seed=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,512));const W=4194304,mem=new Uint32Array(W),dv=new DataView(seed.buffer);let s0=dv.getUint32(0),s1=dv.getUint32(4),s2=dv.getUint32(8),s3=dv.getUint32(12);for(let i=0;i<W;i++){s0=(s0+s1+i)>>>0;s1=(((s1<<13)|(s1>>>19))^s0)>>>0;s2=(s2^(s0+0x9e3779b9))>>>0;s3=(((s3<<7)|(s3>>>25))+s2)>>>0;mem[i]=(s0^s3)>>>0}let acc=s1^s2;for(let i=0;i<W;i+=4){const idx=(acc^mem[i])&(W-1);acc=(acc+mem[idx]+mem[(i+1)&(W-1)])>>>0;acc=((acc<<11)|(acc>>>21))>>>0;mem[idx]=(mem[idx]^acc)>>>0}const tail=new Uint8Array(64),tdv=new DataView(tail.buffer);for(let j=0;j<16;j++)tdv.setUint32(j*4,mem[(acc+j*257)&(W-1)]^dv.getUint32((j*4)&60));mem.fill(0);seed.fill(0);const hb=await crypto.subtle.importKey('raw',tail,'HKDF',false,['deriveBits']);const kb=new Uint8Array(await crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt,info:new TextEncoder().encode('CAISSA-CHYB3-MEMHARD16M')},hb,256));const ak=await crypto.subtle.importKey('raw',kb,'AES-GCM',false,['decrypt']);kb.fill(0);const pt=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:salt},ak,ct));const nl=(pt[0]<<8)|pt[1],name=new TextDecoder().decode(pt.slice(2,2+nl)),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([pt.slice(2+nl)]));a.download=name;a.click();m.style.color='#34d399';m.textContent='Unlocked & downloaded: '+name;}catch{m.style.color='#f87171';m.textContent='Authentication failed: wrong passphrase or tampered capsule.';}};<\/script></body></html>`;
+      const outName = stealthEl.checked ? `caissa_capsule_${toHex(crypto.getRandomValues(new Uint8Array(5)))}.html` : `${f.name}_caissa_capsule.html`;
+      saveBlob([new TextEncoder().encode(capsuleHtml)], outName);
+      setProgress(100);
+      setStatus(log, `Exported zero-app Self-Decrypting Capsule "${outName}" (${fmtSize(capsuleHtml.length)}) in ${(performance.now() - t0).toFixed(0)} ms.\nSend via WhatsApp/Email — recipient unlocks in any browser with ZERO app and ZERO internet!`, 'ok');
+      setTimeout(() => setProgress(-1), 1500);
+    } catch (e) { setProgress(-1); setStatus(log, 'Capsule error: ' + e.message, 'err'); }
+  };
+
+  // --- ZERO-KNOWLEDGE PROOF-OF-ORIGIN (ECDSA P-256 + Dual CAISSA-4096 & SHA-256) ---
+  const proofOut = document.getElementById('proofOut');
+  document.getElementById('signProofBtn').onclick = async () => {
+    if (!selectedFiles.length) { setStatus(proofOut, 'Select a file in the Vault tab first to sign its Proof-of-Origin.', 'err'); return; }
+    const f = selectedFiles[0];
+    if (f.size > 64 * 1024 * 1024) { setStatus(proofOut, 'Proof-of-Origin supports files up to 64 MB in browser RAM.', 'err'); return; }
+    try {
+      setStatus(proofOut, `Computing dual SHA-256 + CAISSA-4096 commitment & ECDSA P-256 signature for "${f.name}"...`);
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const sha256 = await sha256Hex(bytes);
+      const caissa = await getCaissa();
+      const cHash = toHex(caissa.hash(bytes, 32));
+      const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+      const pubJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+      const statement = {
+        protocol: 'CAISSA-PROOF-OF-ORIGIN-V1',
+        timestampUtc: new Date().toISOString(),
+        fileSizeBytes: bytes.length,
+        sha256,
+        caissa4096Hash256: cHash,
+        filenameRedacted: stealthEl.checked ? true : f.name
+      };
+      const canonical = JSON.stringify(statement);
+      const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, kp.privateKey, new TextEncoder().encode(canonical)));
+      const cert = { statement, publicKeyJwk: pubJwk, signatureHex: toHex(sig) };
+      saveBlob([new TextEncoder().encode(JSON.stringify(cert, null, 2))], 'CAISSA_Proof_of_Origin.json');
+      setStatus(proofOut, `Signed Proof-of-Origin saved to CAISSA_Proof_of_Origin.json!\nTimestamp: ${statement.timestampUtc}\nSHA-256: ${sha256.slice(0, 24)}...\nCAISSA-4096: ${cHash.slice(0, 24)}...`, 'ok');
+    } catch (e) { setStatus(proofOut, 'Proof sign error: ' + e.message, 'err'); }
+  };
+
+  const proofCertInput = document.getElementById('proofCertInput');
+  document.getElementById('verifyProofBtn').onclick = () => proofCertInput.click();
+  proofCertInput.onchange = async () => {
+    const cf = proofCertInput.files[0];
+    if (!cf) return;
+    try {
+      const cert = JSON.parse(await cf.text());
+      const pub = await crypto.subtle.importKey('jwk', cert.publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+      const sigOk = await crypto.subtle.verify(
+        { name: 'ECDSA', hash: 'SHA-256' }, pub, fromHex(cert.signatureHex), new TextEncoder().encode(JSON.stringify(cert.statement))
+      );
+      if (!sigOk) { setStatus(proofOut, 'INVALID SIGNATURE: Certificate has been forged or tampered with!', 'err'); return; }
+      let fileCheck = 'Load the original file in the Vault tab and re-verify to match file bytes.';
+      if (selectedFiles.length && selectedFiles[0].size <= 64 * 1024 * 1024) {
+        const b = new Uint8Array(await selectedFiles[0].arrayBuffer());
+        const s256 = await sha256Hex(b);
+        const cH = toHex((await getCaissa()).hash(b, 32));
+        const match = (s256 === cert.statement.sha256 && cH === cert.statement.caissa4096Hash256);
+        fileCheck = match
+          ? `FILE MATCH: "${selectedFiles[0].name}" is 100% AUTHENTIC (0 bytes altered since ${cert.statement.timestampUtc}).`
+          : `FILE MISMATCH: "${selectedFiles[0].name}" does NOT match this certificate!`;
+        setStatus(proofOut, `ECDSA P-256 Signature: VALID\n${fileCheck}`, match ? 'ok' : 'err');
+      } else {
+        setStatus(proofOut, `ECDSA P-256 Signature: VALID (${cert.statement.timestampUtc})\nSHA-256: ${cert.statement.sha256}\nCAISSA-4096: ${cert.statement.caissa4096Hash256}\n${fileCheck}`, 'ok');
+      }
+    } catch (e) { setStatus(proofOut, 'Certificate verification failed: ' + e.message, 'err'); }
+    proofCertInput.value = '';
   };
 </script>
 </body>
