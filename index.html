@@ -245,7 +245,7 @@
       <div class="eyebrow"><span class="dot"></span> 100% ORIGINAL &bull; DOI: 10.5281/zenodo.25724626 &bull; 1 TB PRACTRAND PASS</div>
       <h1>Toroidal ARX–&chi; Cryptography, <span>Zero Borrowed Primitives.</span></h1>
       <p class="hero-desc">
-        <strong>CAISSA-4096, CAISSA-2048 &amp; CAISSA-512</strong> power both <strong>CAISSA Vault</strong> (a 100% offline, zero-upload encryptor with <strong>RFC 9106 Argon2id</strong> &amp; <strong>NIST FIPS 203 ML-KEM-768</strong> hybrid defense-in-depth) and a <strong>36 KB zero-import WASM + C99/Rust SDK &amp; signed 3-OS <code>caissa-cli</code></strong> — reaching <strong>1,218.1 MB/s (1T AVX2, CAISSA-512 8r)</strong> and <strong>1,631 MB/s (4-vCPU OpenMP, CAISSA-4096 8r)</strong> while passing <strong>1 TB PractRand v0.95 (0 anomalies)</strong>.
+        <strong>CAISSA-4096, CAISSA-2048 &amp; CAISSA-512</strong> power both <strong>CAISSA Vault</strong> (a 100% offline, zero-upload encryptor with <strong>RFC 9106 Argon2id</strong> &amp; <strong>NIST FIPS 203 ML-KEM-768</strong> hybrid defense-in-depth) and a <strong>36 KB zero-import WASM + C99/Rust SDK &amp; signed 3-OS <code>caissa-cli</code></strong> — reaching <strong>3,482.8 MB/s (1T AVX-512 CTR, CAISSA-512 8r)</strong>, <strong>1,507.1 MB/s (1T Tree-Hash)</strong>, and <strong>1,488.7 MB/s (1-Pass Duplex AEAD)</strong> while passing <strong>1 TB PractRand v0.95 (0 anomalies)</strong>.
       </p>
       <div class="actions">
         <a class="btn btn-primary" href="./vault.html">Launch CAISSA Vault (Free)</a>
@@ -264,7 +264,7 @@
       <div class="matrix-ftr">
         <span>2048 / 4096 BITS</span>
         <span>ARX + &chi;<sub>5+3</sub></span>
-        <span>1.63 GB/s AVX2</span>
+        <span>3.48 GB/s 1T AVX-512</span>
       </div>
     </div>
   </section>
@@ -272,7 +272,7 @@
   <div class="metrics">
     <div class="metric"><div class="metric-val">1 TB / 0</div><div class="metric-lbl">PractRand v0.95 (397 Tests, 0 Anomalies)</div></div>
     <div class="metric"><div class="metric-val">36 KB</div><div class="metric-lbl">Zero-Import WASM (CAISSA-4096 SIV + RFC 9106 Argon2id)</div></div>
-    <div class="metric"><div class="metric-val">1,218.1 MB/s</div><div class="metric-lbl">CAISSA-512 1T AVX2 (8r) &bull; 827.1 MB/s (12r)</div></div>
+    <div class="metric"><div class="metric-val">3,482.8 MB/s</div><div class="metric-lbl">CAISSA-512 1T AVX-512 CTR (8r) &bull; 2,412.5 MB/s (12r)</div></div>
     <div class="metric"><div class="metric-val">FIPS 203</div><div class="metric-lbl">Offline ML-KEM-768 + ECDH P-256 Hybrid &bull; Valgrind CT</div></div>
   </div>
 
