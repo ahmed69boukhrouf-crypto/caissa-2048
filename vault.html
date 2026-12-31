@@ -323,9 +323,11 @@
   import { loadCaissa4096Wasm } from './caissa4096_wasm.mjs';
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').then(() => {
-      document.getElementById('offlineStatus').textContent = 'Offline PWA';
-    }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js')
+      .then(() => navigator.serviceWorker.ready)
+      .then(() => {
+        document.getElementById('offlineStatus').textContent = 'Offline PWA';
+      }).catch(() => {});
   }
 
   let deferredPrompt = null;
@@ -617,9 +619,30 @@
 
   async function openOutputSink(outName, dirHandle) {
     if (dirHandle) {
-      const fh = await dirHandle.getFileHandle(outName, { create: true });
+      const dot = outName.lastIndexOf('.');
+      const base = dot > 0 ? outName.slice(0, dot) : outName;
+      const ext = dot > 0 ? outName.slice(dot) : '';
+      let finalName = outName;
+      for (let n = 1; n <= 9999; n++) {
+        try {
+          await dirHandle.getFileHandle(finalName, { create: false });
+          finalName = `${base} (${n})${ext}`;
+        } catch (e) {
+          if (e && e.name === 'NotFoundError') break;
+          throw e;
+        }
+      }
+      const fh = await dirHandle.getFileHandle(finalName, { create: true });
       const w = await fh.createWritable();
-      return { write: (u8) => w.write(u8), close: () => w.close(), abort: () => w.abort(), disk: true };
+      return {
+        write: (u8) => w.write(u8),
+        close: () => w.close(),
+        abort: async () => {
+          await w.abort().catch(() => {});
+          await dirHandle.removeEntry(finalName).catch(() => {});
+        },
+        disk: true
+      };
     }
     if (directDiskEl.checked && hasFsAccess) {
       try {
@@ -922,28 +945,41 @@
         { salt: saltB, iv: ivB, ct: raw.slice(offB + 32, offB + 32 + lenB) }
       ];
       const caissa = await getCaissa();
+      let matched = null;
       for (const sl of slots) {
         const raw64 = await deriveBits(pw, sl.salt, 512);
         const kC = raw64.slice(0, 32);
         const kA = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['decrypt']);
         raw64.fill(0);
+        let inner = null, pt = null;
         try {
-          const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sl.iv, additionalData: sl.salt }, kA, sl.ct));
+          inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sl.iv, additionalData: sl.salt }, kA, sl.ct));
           if (inner.length < 48) continue;
-          const pt = caissa.sivDecrypt(kC, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), sl.salt);
+          pt = caissa.sivDecrypt(kC, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), sl.salt);
           if (!pt || pt.length < 2) continue;
           const nLen = (pt[0] << 8) | pt[1];
           if (pt.length < 6 + nLen) continue;
           const origName = sanitizeFilename(new TextDecoder().decode(pt.slice(2, 2 + nLen)));
           const dataLen = new DataView(pt.buffer, pt.byteOffset + 2 + nLen, 4).getUint32(0);
           if (6 + nLen + dataLen > pt.length) continue;
-          const data = pt.slice(6 + nLen, 6 + nLen + dataLen);
-          const sink = await openOutputSink(origName, dirHandle);
-          await sink.write(data); await sink.close();
-          return { origName, bytes: data.length, disk: sink.disk };
-        } catch {} finally { kC.fill(0); }
+          matched = { origName, data: pt.slice(6 + nLen, 6 + nLen + dataLen) };
+          break;
+        } catch {} finally {
+          kC.fill(0);
+          if (inner) inner.fill(0);
+          if (pt) pt.fill(0);
+        }
       }
-      throw new Error('Auth failed');
+      if (!matched) throw new Error('Auth failed');
+      const sink = await openOutputSink(matched.origName, dirHandle);
+      try {
+        await sink.write(matched.data);
+        await sink.close();
+        return { origName: matched.origName, bytes: matched.data.length, disk: sink.disk };
+      } catch (e) {
+        await sink.abort().catch(() => {});
+        throw e;
+      }
     } else if (file.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
       const nLen = (head[5] << 8) | head[6];
       if (39 + nLen > file.size) throw new Error('Truncated CHYB1 header');
@@ -1253,6 +1289,7 @@
     return p;
   }
   function gfInv(a) {
+    if (a === 0) throw new Error('GF(256) division by zero');
     let r = 1, b = a, e = 254;
     while (e > 0) { if (e & 1) r = gfMul(r, b); b = gfMul(b, b); e >>= 1; }
     return r;
@@ -1269,13 +1306,22 @@
     const pw = passEl.value;
     if (pw.length < 8) { setStatus(shamirOut, 'Enter or generate a passphrase (min 8 chars) in the Vault tab first.', 'err'); return; }
     const secret = new TextEncoder().encode(pw);
+    if (secret.length > 4096) {
+      secret.fill(0);
+      setStatus(shamirOut, 'Passphrase exceeds 4096-byte Shamir limit.', 'err');
+      return;
+    }
     const slope = crypto.getRandomValues(new Uint8Array(secret.length));
-    const shares = [1, 2, 3].map((x) => {
-      const y = new Uint8Array(secret.length);
-      for (let i = 0; i < secret.length; i++) y[i] = secret[i] ^ gfMul(slope[i], x);
-      return `CAISSA-SHAMIR-2OF3-${x}:${toHex(y)}`;
-    });
-    slope.fill(0); secret.fill(0);
+    const y = new Uint8Array(secret.length);
+    let shares;
+    try {
+      shares = [1, 2, 3].map((x) => {
+        for (let i = 0; i < secret.length; i++) y[i] = secret[i] ^ gfMul(slope[i], x);
+        return `CAISSA-SHAMIR-2OF3-${x}:${toHex(y)}`;
+      });
+    } finally {
+      y.fill(0); slope.fill(0); secret.fill(0);
+    }
     const txt = [
       '=== CAISSA VAULT — SHAMIR 2-OF-3 RECOVERY SHARES ===',
       'Store each share in a DIFFERENT place. Any 2 shares recover your passphrase.',
@@ -1290,27 +1336,33 @@
   };
 
   document.getElementById('shamirRecoverBtn').onclick = () => {
+    let s1 = null, s2 = null, out = null;
     try {
       const parseShare = (raw) => {
-        const m = raw.trim().match(/CAISSA-SHAMIR-2OF3-([123]):([0-9a-fA-F]+)/);
+        const m = raw.trim().match(/^(?:SHARE\s+[123]:\s*)?CAISSA-SHAMIR-2OF3-([123]):([0-9a-fA-F]+)$/);
         if (!m) throw new Error('Invalid share format (expected CAISSA-SHAMIR-2OF3-x:<hex>)');
         return { x: parseInt(m[1], 10), y: fromHex(m[2]) };
       };
-      const s1 = parseShare(document.getElementById('shareA').value);
-      const s2 = parseShare(document.getElementById('shareB').value);
+      s1 = parseShare(document.getElementById('shareA').value);
+      s2 = parseShare(document.getElementById('shareB').value);
       if (s1.x === s2.x) throw new Error('Provide two DIFFERENT shares (e.g. #1 and #2).');
       if (s1.y.length !== s2.y.length) throw new Error('Share lengths do not match.');
       const invD = gfInv(s1.x ^ s2.x);
       const l1 = gfMul(s2.x, invD), l2 = gfMul(s1.x, invD);
-      const out = new Uint8Array(s1.y.length);
+      out = new Uint8Array(s1.y.length);
       for (let i = 0; i < out.length; i++) out[i] = gfMul(s1.y[i], l1) ^ gfMul(s2.y[i], l2);
-      passEl.value = new TextDecoder().decode(out);
+      const recovered = new TextDecoder('utf-8', { fatal: true }).decode(out);
+      passEl.value = recovered;
       passEl.type = 'text';
       document.getElementById('togglePass').textContent = 'Hide';
       updateMeter();
-      out.fill(0);
       setStatus(shamirOut, `Passphrase reconstructed from Share #${s1.x} + Share #${s2.x} and loaded into the Vault tab.`, 'ok');
     } catch (e) { setStatus(shamirOut, e.message, 'err'); }
+    finally {
+      if (s1 && s1.y) s1.y.fill(0);
+      if (s2 && s2.y) s2.y.fill(0);
+      if (out) out.fill(0);
+    }
   };
 
   // AUDIT TAB
@@ -1345,19 +1397,29 @@
     try {
       const srcDir = await window.showDirectoryPicker({ mode: 'read' });
       const dstDir = await window.showDirectoryPicker({ mode: 'readwrite' });
+      if (await srcDir.isSameEntry(dstDir)) {
+        setStatus(log, 'Pick a different output folder to avoid overwriting source files.', 'err');
+        return;
+      }
       const files = (await collectDirFiles(srcDir)).filter((f) => !/\.(caissa|csiv|cvault)$/i.test(f.name));
       if (!files.length) { setStatus(log, 'No unencrypted files found in that folder.', 'err'); return; }
       const t0 = performance.now();
-      let totalB = 0;
+      let ok = 0, totalB = 0;
+      const failed = [];
       for (let i = 0; i < files.length; i++) {
         const lbl = `[Folder ${i + 1}/${files.length}] `;
         setStatus(log, `${lbl}Encrypting "${files[i].name}" into target vault folder...`);
-        const r = await encryptOneFile(files[i], pw, dstDir, lbl);
-        totalB += r.bytes;
+        try {
+          const r = await encryptOneFile(files[i], pw, dstDir, lbl);
+          ok++; totalB += r.bytes;
+        } catch (err) {
+          failed.push(`${files[i].name} (${err.message || 'error'})`);
+        }
       }
-      setStatus(log, `Folder Vault encrypted ${files.length}/${files.length} files (${fmtSize(totalB)}) directly to disk in ${(performance.now() - t0).toFixed(0)} ms.`, 'ok');
-      setTimeout(() => setProgress(-1), 1500);
+      const failSummary = failed.length ? `, ${failed.length} failed: ${failed.slice(0, 5).join(', ')}${failed.length > 5 ? ` (+${failed.length - 5} more)` : ''}` : '';
+      setStatus(log, `Folder Vault encrypted ${ok}/${files.length} files (${fmtSize(totalB)})${failSummary} directly to disk in ${(performance.now() - t0).toFixed(0)} ms.`, failed.length ? 'err' : 'ok');
     } catch (e) { if (e.name !== 'AbortError') setStatus(log, 'Folder encrypt error: ' + e.message, 'err'); }
+    finally { setTimeout(() => setProgress(-1), 1500); }
   };
   document.getElementById('decFolderBtn').onclick = async () => {
     const pw = passEl.value;
@@ -1365,20 +1427,28 @@
     try {
       const srcDir = await window.showDirectoryPicker({ mode: 'read' });
       const dstDir = await window.showDirectoryPicker({ mode: 'readwrite' });
+      if (await srcDir.isSameEntry(dstDir)) {
+        setStatus(log, 'Pick a different output folder to avoid overwriting source files.', 'err');
+        return;
+      }
       const files = (await collectDirFiles(srcDir)).filter((f) => /\.(caissa|csiv|cvault)$/i.test(f.name));
       if (!files.length) { setStatus(log, 'No .caissa / .csiv / .cvault files found in that folder.', 'err'); return; }
       const t0 = performance.now();
-      let ok = 0, totalB = 0, fail = 0;
+      let ok = 0, totalB = 0;
+      const failed = [];
       for (let i = 0; i < files.length; i++) {
         const lbl = `[Folder ${i + 1}/${files.length}] `;
         try {
           const r = await decryptOneFile(files[i], pw, dstDir, lbl);
           ok++; totalB += r.bytes;
-        } catch { fail++; }
+        } catch (err) {
+          failed.push(`${files[i].name} (${err.message || 'auth failed'})`);
+        }
       }
-      setStatus(log, `Folder Vault decrypted ${ok}/${files.length} files (${fmtSize(totalB)})${fail ? `, ${fail} failed auth` : ''} in ${(performance.now() - t0).toFixed(0)} ms.`, fail ? 'err' : 'ok');
-      setTimeout(() => setProgress(-1), 1500);
+      const failSummary = failed.length ? `, ${failed.length} failed: ${failed.slice(0, 5).join(', ')}${failed.length > 5 ? ` (+${failed.length - 5} more)` : ''}` : '';
+      setStatus(log, `Folder Vault decrypted ${ok}/${files.length} files (${fmtSize(totalB)})${failSummary} in ${(performance.now() - t0).toFixed(0)} ms.`, failed.length ? 'err' : 'ok');
     } catch (e) { if (e.name !== 'AbortError') setStatus(log, 'Folder decrypt error: ' + e.message, 'err'); }
+    finally { setTimeout(() => setProgress(-1), 1500); }
   };
 
   // --- TAB 2: PUBLIC-KEY FILE SHARING (CPUB1 + CPUB2 PQ-PSK Hybrid) ---
@@ -1458,6 +1528,10 @@
       const f = selectedFiles[0];
       if (f.size > 64 * 1024 * 1024) { setStatus(pkOut, 'Public-key mode supports files up to 64 MB in browser RAM.', 'err'); return; }
       const pqPsk = pkPskInput.value.trim();
+      if (pqPsk && pqPsk.length < 16) {
+        setStatus(pkOut, 'Pre-Shared Key (PSK) must be at least 16 characters (or click "Gen PSK" for a 256-bit key).', 'err');
+        return;
+      }
       const recipPub = await crypto.subtle.importKey('raw', fromB64u(pubStr.slice(11)), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
       const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
       const ephPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
@@ -1467,22 +1541,28 @@
       const kC = raw64.slice(0, 32);
       const kA = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['encrypt']);
       raw64.fill(0);
+      let fileBytes = null, pt = null, inner = null;
       try {
         const caissa = await getCaissa();
         const nameBytes = new TextEncoder().encode(f.name);
-        const fileBytes = new Uint8Array(await f.arrayBuffer());
-        const pt = new Uint8Array(2 + nameBytes.length + fileBytes.length);
+        fileBytes = new Uint8Array(await f.arrayBuffer());
+        pt = new Uint8Array(2 + nameBytes.length + fileBytes.length);
         pt[0] = (nameBytes.length >> 8) & 255; pt[1] = nameBytes.length & 255;
         pt.set(nameBytes, 2); pt.set(fileBytes, 2 + nameBytes.length);
         const enc = caissa.sivEncrypt(kC, crypto.getRandomValues(new Uint8Array(16)), pt, ephPubRaw);
-        const inner = new Uint8Array(48 + enc.ciphertext.length);
+        inner = new Uint8Array(48 + enc.ciphertext.length);
         inner.set(enc.syntheticNonce, 0); inner.set(enc.tag, 16); inner.set(enc.ciphertext, 48);
         const iv = crypto.getRandomValues(new Uint8Array(12));
         const outer = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: ephPubRaw }, kA, inner));
         const outName = `caissa_pk_${toHex(crypto.getRandomValues(new Uint8Array(4)))}.caissa`;
         saveBlob([pqPsk ? MAGIC_PUB2 : MAGIC_PUB1, ephPubRaw, iv, outer], outName);
         setStatus(pkOut, `Encrypted "${f.name}" for recipient's Public Key${pqPsk ? ' + RFC 8784 PSK (CPUB2)' : ' (CPUB1)'}!\nSaved: ${outName}`, 'ok');
-      } finally { kC.fill(0); }
+      } finally {
+        kC.fill(0);
+        if (fileBytes) fileBytes.fill(0);
+        if (pt) pt.fill(0);
+        if (inner) inner.fill(0);
+      }
     } catch (e) { setStatus(pkOut, 'Public-key encrypt failed: ' + e.message, 'err'); }
   };
 
@@ -1495,6 +1575,7 @@
       const isPq = raw.length >= 82 && MAGIC_PUB2.every((v, i) => raw[i] === v);
       const isV1 = raw.length >= 82 && MAGIC_PUB1.every((v, i) => raw[i] === v);
       if (!isPq && !isV1) throw new Error('Not a CAISSA Public-Key (CPUB1/CPUB2) file.');
+      if (!isPq && pkPskInput.value.trim()) throw new Error('File is CPUB1 (no PSK), but a PSK is entered. Clear the PSK field to decrypt CPUB1.');
       const pqPsk = isPq ? pkPskInput.value.trim() : '';
       if (isPq && !pqPsk) throw new Error('This file requires the RFC 8784 PSK (CPUB2).');
       const ephPubRaw = raw.slice(5, 70);
@@ -1540,41 +1621,50 @@
   };
 
   document.getElementById('decoyBuildBtn').onclick = async () => {
+    if (keyfileHash) { setStatus(decoyOut, 'Clear 2FA Keyfile in the Vault tab before building a Dual-Slot container.', 'err'); return; }
     const pw1 = document.getElementById('decoyPass').value;
     const pw2 = document.getElementById('secretPass').value;
     if (!decoyFile || !secretFile) { setStatus(decoyOut, 'Pick BOTH a decoy file and a hidden file first.', 'err'); return; }
     if (pw1.length < 8 || pw2.length < 8) { setStatus(decoyOut, 'Both passphrases must be at least 8 characters.', 'err'); return; }
     if (pw1 === pw2) { setStatus(decoyOut, 'Decoy and Hidden passphrases MUST be different.', 'err'); return; }
     if (decoyFile.size > 32 * 1024 * 1024 || secretFile.size > 32 * 1024 * 1024) { setStatus(decoyOut, 'Each file in a Decoy container must be <= 32 MB.', 'err'); return; }
+    let b1 = null, b2 = null;
     try {
       setStatus(decoyOut, 'Building equalized dual-slot hidden container (CDEN1)...');
       const caissa = await getCaissa();
-      const b1 = new Uint8Array(await decoyFile.arrayBuffer()), n1 = new TextEncoder().encode(decoyFile.name);
-      const b2 = new Uint8Array(await secretFile.arrayBuffer()), n2 = new TextEncoder().encode(secretFile.name);
+      b1 = new Uint8Array(await decoyFile.arrayBuffer());
+      const n1 = new TextEncoder().encode(decoyFile.name);
+      b2 = new Uint8Array(await secretFile.arrayBuffer());
+      const n2 = new TextEncoder().encode(secretFile.name);
       const targetLen = Math.max(6 + n1.length + b1.length, 6 + n2.length + b2.length) + 128 + (crypto.getRandomValues(new Uint8Array(1))[0] * 4);
       async function packSlot(nameB, dataB, pw) {
         const pt = new Uint8Array(targetLen);
-        for (let off = 0; off < targetLen; off += 65536) {
-          crypto.getRandomValues(pt.subarray(off, Math.min(off + 65536, targetLen)));
-        }
-        pt[0] = (nameB.length >> 8) & 255; pt[1] = nameB.length & 255;
-        pt.set(nameB, 2);
-        new DataView(pt.buffer).setUint32(2 + nameB.length, dataB.length);
-        pt.set(dataB, 6 + nameB.length);
-        const salt = crypto.getRandomValues(new Uint8Array(16));
-        const iv = crypto.getRandomValues(new Uint8Array(12));
-        const raw64 = await deriveBits(pw, salt, 512);
-        const kC = raw64.slice(0, 32);
-        const kA = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['encrypt']);
-        raw64.fill(0);
+        let kC = null, inner = null;
         try {
+          for (let off = 0; off < targetLen; off += 65536) {
+            crypto.getRandomValues(pt.subarray(off, Math.min(off + 65536, targetLen)));
+          }
+          pt[0] = (nameB.length >> 8) & 255; pt[1] = nameB.length & 255;
+          pt.set(nameB, 2);
+          new DataView(pt.buffer).setUint32(2 + nameB.length, dataB.length);
+          pt.set(dataB, 6 + nameB.length);
+          const salt = crypto.getRandomValues(new Uint8Array(16));
+          const iv = crypto.getRandomValues(new Uint8Array(12));
+          const raw64 = await deriveBits(pw, salt, 512);
+          kC = raw64.slice(0, 32);
+          const kA = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['encrypt']);
+          raw64.fill(0);
           const enc = caissa.sivEncrypt(kC, crypto.getRandomValues(new Uint8Array(16)), pt, salt);
-          const inner = new Uint8Array(48 + enc.ciphertext.length);
+          inner = new Uint8Array(48 + enc.ciphertext.length);
           inner.set(enc.syntheticNonce, 0); inner.set(enc.tag, 16); inner.set(enc.ciphertext, 48);
           const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: salt }, kA, inner));
           const lenB = new Uint8Array(4); new DataView(lenB.buffer).setUint32(0, ct.length);
           return [salt, iv, lenB, ct];
-        } finally { kC.fill(0); }
+        } finally {
+          if (kC) kC.fill(0);
+          pt.fill(0);
+          if (inner) inner.fill(0);
+        }
       }
       const s1 = await packSlot(n1, b1, pw1);
       const s2 = await packSlot(n2, b2, pw2);
@@ -1584,6 +1674,10 @@
       saveBlob(parts, outName);
       setStatus(decoyOut, `Built dual-slot container "${outName}" (${fmtSize(parts.reduce((a, p) => a + p.length, 0))}).\nDecrypt in the Vault tab: Passphrase #1 opens "${decoyFile.name}", Passphrase #2 opens "${secretFile.name}".`, 'ok');
     } catch (e) { setStatus(decoyOut, 'Decoy build error: ' + e.message, 'err'); }
+    finally {
+      if (b1) b1.fill(0);
+      if (b2) b2.fill(0);
+    }
   };
 
   // --- SELF-DECRYPTING OFFLINE CAPSULE (.html — Zero-App, Zero-Internet Viral Share) ---
