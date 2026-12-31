@@ -245,9 +245,9 @@
 
   <!-- TAB 3: PLAUSIBLE DENIABILITY / DECOY (CDEN1) -->
   <section class="panel" id="tab-decoy">
-    <div class="section-label">Dual-Slot Hidden Container (CDEN1)</div>
+    <div class="section-label">Headerless Hidden Volume (True Plausible Deniability)</div>
     <p style="margin:0 0 14px;font-size:13px;color:var(--muted);line-height:1.55;">
-      Pack <strong>two independent files</strong> inside one dual-slot <code>.caissa</code> container with equalized random padding. Passphrase #1 opens <strong>Slot #1</strong>; Passphrase #2 opens <strong>Slot #2</strong> (note: uses <code>CDEN1</code> format header, designed for dual-passphrase separation rather than forensic plausible deniability).
+      Pack <strong>two independent files</strong> into a <strong>100% headerless, uniform-random blob</strong> (zero magic bytes, zero length headers, RFC 9106 Argon2id + CAISSA-4096 SIV + AES-256-GCM). Indistinguishable from random noise; Passphrase #1 opens <strong>Slot #1</strong>, Passphrase #2 opens <strong>Slot #2</strong>. (Legacy <code>CDEN1</code> files remain decryptable.)
     </p>
     <div class="input-row">
       <button type="button" class="btn btn-secondary" id="decoyPickBtn">1. Pick Decoy File</button>
@@ -1230,6 +1230,52 @@
         await sink.write(pt); await sink.close();
         return { origName, bytes: pt.length, disk: sink.disk };
       } finally { key.fill(0); if (pt) pt.fill(0); }
+    } else if (file.size >= 184 && file.size <= 72 * 1024 * 1024 && (file.size % 2) === 0) {
+      /* Headerless Hidden Volume: [saltA(16)|ivA(12)|ctA || saltB(16)|ivB(12)|ctB], zero magic bytes */
+      const raw = new Uint8Array(await file.arrayBuffer());
+      const half = raw.length / 2;
+      const slots = [
+        { salt: raw.slice(0, 16), iv: raw.slice(16, 28), ct: raw.slice(28, half) },
+        { salt: raw.slice(half, half + 16), iv: raw.slice(half + 16, half + 28), ct: raw.slice(half + 28) }
+      ];
+      const caissa = await getCaissa();
+      let matched = null;
+      for (const sl of slots) {
+        const raw64 = await deriveArgon2idBits(pw, sl.salt, 512);
+        const kC = raw64.slice(0, 32);
+        const kA = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['decrypt']);
+        raw64.fill(0);
+        let inner = null, pt = null;
+        try {
+          inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sl.iv, additionalData: sl.salt }, kA, sl.ct));
+          if (inner.length < 48) continue;
+          pt = caissa.sivDecrypt(kC, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), sl.salt);
+          if (!pt || pt.length < 6) continue;
+          const nLen = (pt[0] << 8) | pt[1];
+          if (pt.length < 6 + nLen) continue;
+          const origName = sanitizeFilename(new TextDecoder().decode(pt.slice(2, 2 + nLen)));
+          const dataLen = new DataView(pt.buffer, pt.byteOffset + 2 + nLen, 4).getUint32(0);
+          if (6 + nLen + dataLen > pt.length) continue;
+          matched = { origName, data: pt.slice(6 + nLen, 6 + nLen + dataLen) };
+          break;
+        } catch {} finally {
+          kC.fill(0);
+          if (inner) inner.fill(0);
+          if (pt) pt.fill(0);
+        }
+      }
+      if (!matched) throw new Error('Auth failed or unrecognized format');
+      const sink = await openOutputSink(matched.origName, dirHandle);
+      try {
+        await sink.write(matched.data);
+        await sink.close();
+        return { origName: matched.origName, bytes: matched.data.length, disk: sink.disk };
+      } catch (e) {
+        await sink.abort().catch(() => {});
+        throw e;
+      } finally {
+        matched.data.fill(0);
+      }
     } else {
       throw new Error('Unrecognized format');
     }
@@ -1864,7 +1910,7 @@
     if (decoyFile.size > 32 * 1024 * 1024 || secretFile.size > 32 * 1024 * 1024) { setStatus(decoyOut, 'Each file in a Decoy container must be <= 32 MB.', 'err'); return; }
     let b1 = null, b2 = null;
     try {
-      setStatus(decoyOut, 'Building equalized dual-slot hidden container (CDEN1)...');
+      setStatus(decoyOut, 'Building headerless hidden volume (Argon2id RFC 9106 + CAISSA-4096 SIV + AES-256-GCM, 0 magic bytes)...');
       const caissa = await getCaissa();
       b1 = new Uint8Array(await decoyFile.arrayBuffer());
       const n1 = new TextEncoder().encode(decoyFile.name);
@@ -1885,7 +1931,7 @@
           pt.set(dataB, 6 + nameB.length);
           const salt = crypto.getRandomValues(new Uint8Array(16));
           const iv = crypto.getRandomValues(new Uint8Array(12));
-          const raw64 = await deriveBits(pw, salt, 512);
+          const raw64 = await deriveArgon2idBits(pw, salt, 512);
           kC = raw64.slice(0, 32);
           const kA = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['encrypt']);
           raw64.fill(0);
@@ -1893,8 +1939,7 @@
           inner = new Uint8Array(48 + enc.ciphertext.length);
           inner.set(enc.syntheticNonce, 0); inner.set(enc.tag, 16); inner.set(enc.ciphertext, 48);
           const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: salt }, kA, inner));
-          const lenB = new Uint8Array(4); new DataView(lenB.buffer).setUint32(0, ct.length);
-          return [salt, iv, lenB, ct];
+          return [salt, iv, ct];
         } finally {
           if (kC) kC.fill(0);
           pt.fill(0);
@@ -1904,10 +1949,10 @@
       const s1 = await packSlot(n1, b1, pw1);
       const s2 = await packSlot(n2, b2, pw2);
       const swap = (crypto.getRandomValues(new Uint8Array(1))[0] & 1) === 1;
-      const parts = [MAGIC_DEN1, ...(swap ? s2 : s1), ...(swap ? s1 : s2)];
-      const outName = `caissa_vault_${toHex(crypto.getRandomValues(new Uint8Array(5)))}.caissa`;
+      const parts = [...(swap ? s2 : s1), ...(swap ? s1 : s2)];
+      const outName = `blob_${toHex(crypto.getRandomValues(new Uint8Array(6)))}.bin`;
       saveBlob(parts, outName);
-      setStatus(decoyOut, `Built dual-slot container "${outName}" (${fmtSize(parts.reduce((a, p) => a + p.length, 0))}).\nDecrypt in the Vault tab: Passphrase #1 opens "${decoyFile.name}", Passphrase #2 opens "${secretFile.name}".`, 'ok');
+      setStatus(decoyOut, `Built 100% headerless hidden volume "${outName}" (${fmtSize(parts.reduce((a, p) => a + p.length, 0))}, ZERO magic bytes).\nDecrypt in the Vault tab: Passphrase #1 opens "${decoyFile.name}", Passphrase #2 opens "${secretFile.name}".`, 'ok');
     } catch (e) { setStatus(decoyOut, 'Decoy build error: ' + e.message, 'err'); }
     finally {
       if (b1) b1.fill(0);
@@ -1985,7 +2030,16 @@
       };
       const canonical = JSON.stringify(statement);
       const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, kp.privateKey, new TextEncoder().encode(canonical)));
-      const cert = { statement, publicKeyJwk: pubJwk, signatureHex: toHex(sig) };
+      const cert = {
+        statement,
+        publicKeyJwk: pubJwk,
+        signatureHex: toHex(sig),
+        externalTimestamping: {
+          note: 'For third-party verifiable timestamps (offline Vault makes zero network calls), anchor this JSON file via OpenTimestamps or RFC 3161 TSA:',
+          openTimestampsCmd: 'ots stamp CAISSA_Integrity_Receipt.json',
+          rfc3161Cmd: 'openssl ts -query -data CAISSA_Integrity_Receipt.json -sha256 -cert -out receipt.tsq'
+        }
+      };
       saveBlob([new TextEncoder().encode(JSON.stringify(cert, null, 2))], 'CAISSA_Integrity_Receipt.json');
       setStatus(proofOut, `Signed local integrity receipt saved to CAISSA_Integrity_Receipt.json!\nLocal Clock UTC: ${statement.timestampUtc}\nSHA-256: ${sha256.slice(0, 24)}...\nCAISSA-4096: ${cHash.slice(0, 24)}...`, 'ok');
     } catch (e) { setStatus(proofOut, 'Proof sign error: ' + e.message, 'err'); }
