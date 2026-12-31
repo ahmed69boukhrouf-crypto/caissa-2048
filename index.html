@@ -650,7 +650,7 @@ length= 1 terabyte (2^40 bytes), time= 4051s
   import { loadCaissa4096Wasm } from './caissa4096_wasm.mjs';
   const out = document.getElementById('sivOut');
   const toHex = (u8) => Array.from(u8, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-  const EXPECTED_WASM_SHA256 = 'd75e4e9e300117ce67c8b08ef8fa7a6f046c8d87d484fed5f24e05f7ef58751a';
+  const EXPECTED_WASM_SHA256 = '37c293d3650305e24962ac0a551a5fa32c34a38662feef124258b97b740623cc';
   const MAGIC_V1 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x31]); // "CSIV1" (legacy unsalted)
   const MAGIC_V3 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x33]); // "CSIV3" (single-shot salted PBKDF2-600k; avoids CSIV2 chunked collision)
   let caissaPromise = null;

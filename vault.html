@@ -193,7 +193,7 @@
       <div style="display:flex;flex-direction:column;gap:5px;">
         <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);">
           <input type="checkbox" id="stealthMode" checked style="accent-color:#38bdf8;">
-          <span id="stealthLabel">Zero-metadata stealth + PBKDF2-600k / HKDF (CHYB2)</span>
+          <span id="stealthLabel">Zero-metadata stealth + Argon2id RFC 9106 (32 MiB, CHYB4)</span>
         </label>
         <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);">
           <input type="checkbox" id="directDisk" checked style="accent-color:#38bdf8;">
@@ -286,9 +286,9 @@
   <section class="panel" id="tab-audit">
     <div class="section-label">Cryptographic Verification &amp; Transparency</div>
     <div class="kv-list">
-      <div class="kv"><span>Hybrid Format (CHYB2 / CHYB1)</span><strong>PBKDF2-600k &rarr; CAISSA-4096 SIV + AES-256-GCM (2 keys)</strong></div>
-      <div class="kv"><span>Pure Format (CSIV2)</span><strong>PBKDF2-600k &rarr; 19 KB Zero-Import WASM SIV (4 MB chunks)</strong></div>
-      <div class="kv"><span>Pinned WASM SHA-256</span><code>d75e4e9e300117ce67c8b08ef8fa7a6f046c8d87d484fed5f24e05f7ef58751a</code></div>
+      <div class="kv"><span>Hybrid Format (CHYB4 / CHYB2)</span><strong>Argon2id RFC 9106 (32 MiB, t=3, p=1) &rarr; CAISSA-4096 SIV + AES-256-GCM</strong></div>
+      <div class="kv"><span>Pure Format (CSIV2)</span><strong>PBKDF2-600k &rarr; 36 KB Zero-Import WASM (SIV + Argon2id)</strong></div>
+      <div class="kv"><span>Pinned WASM SHA-256</span><code>37c293d3650305e24962ac0a551a5fa32c34a38662feef124258b97b740623cc</code></div>
       <div class="kv"><span>WASM Runtime Check</span><strong id="wasmBadge">Pending live check</strong></div>
       <div class="kv"><span>Public Verification</span><strong>PractRand 1 TB (0 anomalies) &bull; Valgrind CT &bull; OSS-Fuzz</strong></div>
     </div>
@@ -363,9 +363,10 @@
   let clipTimer = null;
   let idleTimer = null;
   let caissaPromise = null;
-  const EXPECTED_WASM_SHA256 = 'd75e4e9e300117ce67c8b08ef8fa7a6f046c8d87d484fed5f24e05f7ef58751a';
+  const EXPECTED_WASM_SHA256 = '37c293d3650305e24962ac0a551a5fa32c34a38662feef124258b97b740623cc';
   const CHUNK_SZ = 4 * 1024 * 1024;
-  const MAGIC_HYB3 = new Uint8Array([0x43, 0x48, 0x59, 0x42, 0x33]); // "CHYB3" (stealth + 16 MB RAM-hard KDF)
+  const MAGIC_HYB4 = new Uint8Array([0x43, 0x48, 0x59, 0x42, 0x34]); // "CHYB4" (stealth + RFC 9106 Argon2id 32 MiB t=3 p=1)
+  const MAGIC_HYB3 = new Uint8Array([0x43, 0x48, 0x59, 0x42, 0x33]); // "CHYB3" (legacy custom mixer)
   const MAGIC_HYB2 = new Uint8Array([0x43, 0x48, 0x59, 0x42, 0x32]); // "CHYB2" (stealth zero-metadata)
   const MAGIC_HYB1 = new Uint8Array([0x43, 0x48, 0x59, 0x42, 0x31]); // "CHYB1"
   const MAGIC_PUB2 = new Uint8Array([0x43, 0x50, 0x55, 0x42, 0x32]); // "CPUB2" (ECDH P-256 + PQ-PSK Hybrid)
@@ -692,6 +693,15 @@
     pwBytes.fill(0);
     return combined;
   }
+  async function deriveArgon2idBits(pass, salt, byteLen) {
+    const raw = buildSecretInput(pass);
+    try {
+      const caissa = await getCaissa();
+      return caissa.argon2id(raw, salt, { tCost: 3, mKib: 32768, lanes: 1, outLen: byteLen });
+    } finally { raw.fill(0); }
+  }
+
+  // Standard constant-time PBKDF2-SHA256 (600,000 iters)
   async function deriveBits(pass, salt, bitLen) {
     const raw = buildSecretInput(pass);
     try {
@@ -777,17 +787,17 @@
       if (engine === 'hybrid') {
         const salt = crypto.getRandomValues(new Uint8Array(16));
         const baseIv = crypto.getRandomValues(new Uint8Array(12));
-        // Standard constant-time PBKDF2-SHA256 (600,000 iters) — eliminates custom cache-timing mixer
-        const raw64 = await deriveBits(pw, salt, 512);
+        // RFC 9106 Argon2id (32 MiB, t=3, p=1) in zero-import WASM for Stealth CHYB4; PBKDF2-600k for CHYB1
+        const raw64 = useStealth ? await deriveArgon2idBits(pw, salt, 64) : await deriveBits(pw, salt, 512);
         const keyCaissa = raw64.slice(0, 32);
         const keyAes = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['encrypt']);
         raw64.fill(0);
         try {
           const caissa = await getCaissa();
           if (useStealth) {
-            // CHYB2(5) | salt(16) | baseIv(12) | chunkCount(4) — Stealth + constant-time PBKDF2-600k
+            // CHYB4(5) | salt(16) | baseIv(12) | chunkCount(4) — Stealth + RFC 9106 Argon2id (32 MiB, t=3, p=1)
             const hdr = new Uint8Array(37);
-            hdr.set(MAGIC_HYB2, 0);
+            hdr.set(MAGIC_HYB4, 0);
             hdr.set(salt, 5);
             hdr.set(baseIv, 21);
             new DataView(hdr.buffer).setUint32(33, totalChunks);
@@ -911,15 +921,16 @@
 
   async function decryptOneFile(file, pw, dirHandle, idxLabel) {
     const head = new Uint8Array(await file.slice(0, 7).arrayBuffer());
+    const isHyb4 = file.size >= 37 && MAGIC_HYB4.every((v, i) => head[i] === v);
     const isHyb3 = file.size >= 37 && MAGIC_HYB3.every((v, i) => head[i] === v);
     const isHyb2 = file.size >= 37 && MAGIC_HYB2.every((v, i) => head[i] === v);
-    if (isHyb3 || isHyb2) {
+    if (isHyb4 || isHyb3 || isHyb2) {
       const hdr = new Uint8Array(await file.slice(0, 37).arrayBuffer());
       const salt = hdr.slice(5, 21);
       const baseIv = hdr.slice(21, 33);
       const totalChunks = new DataView(hdr.buffer).getUint32(33);
       if (totalChunks < 1) throw new Error('Invalid chunk count');
-      const raw64 = isHyb3 ? await deriveMemHardBits(pw, salt, 512) : await deriveBits(pw, salt, 512);
+      const raw64 = isHyb4 ? await deriveArgon2idBits(pw, salt, 64) : (isHyb3 ? await deriveMemHardBits(pw, salt, 512) : await deriveBits(pw, salt, 512));
       const keyCaissa = raw64.slice(0, 32);
       const keyAes = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['decrypt']);
       raw64.fill(0);
@@ -1282,12 +1293,14 @@
         }
         return ok && pos === f.size;
       };
-      if (f.size >= 37 && (MAGIC_HYB3.every((v, i) => head[i] === v) || MAGIC_HYB2.every((v, i) => head[i] === v))) {
+      if (f.size >= 37 && (MAGIC_HYB4.every((v, i) => head[i] === v) || MAGIC_HYB3.every((v, i) => head[i] === v) || MAGIC_HYB2.every((v, i) => head[i] === v))) {
+        const isV4 = MAGIC_HYB4.every((v, i) => head[i] === v);
         const isV3 = MAGIC_HYB3.every((v, i) => head[i] === v);
         const hdr = new Uint8Array(await f.slice(0, 37).arrayBuffer());
         const chunks = new DataView(hdr.buffer).getUint32(33);
         const intact = await checkChunks(37, chunks, 4);
-        setStatus(inspectOut, `Format: CAISSA Hybrid Stealth (${isV3 ? 'CHYB3 — legacy KDF' : 'CHYB2 — PBKDF2-600k'})\nOriginal File: [ENCRYPTED — Zero-Metadata Protected]\nChunks: ${chunks} | Size: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT (all chunk bounds match exact size)' : 'DAMAGED / TRUNCATED (incomplete transfer or sync conflict)'}`, intact ? 'ok' : 'err');
+        const kdfTag = isV4 ? 'CHYB4 — Argon2id RFC 9106 (32 MiB, t=3, p=1)' : (isV3 ? 'CHYB3 — legacy KDF' : 'CHYB2 — PBKDF2-600k');
+        setStatus(inspectOut, `Format: CAISSA Hybrid Stealth (${kdfTag})\nOriginal File: [ENCRYPTED — Zero-Metadata Protected]\nChunks: ${chunks} | Size: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT (all chunk bounds match exact size)' : 'DAMAGED / TRUNCATED (incomplete transfer or sync conflict)'}`, intact ? 'ok' : 'err');
       } else if (f.size >= 82 && (MAGIC_PUB2.every((v, i) => head[i] === v) || MAGIC_PUB1.every((v, i) => head[i] === v))) {
         const isPq = MAGIC_PUB2.every((v, i) => head[i] === v);
         setStatus(inspectOut, `Format: CAISSA Public-Key Encrypted (${isPq ? 'CPUB2 — ECDH P-256 + RFC 8784 PSK' : 'CPUB1 — ECDH P-256 + Hybrid'})\nOriginal File: [ENCRYPTED — Zero-Metadata]\nSize: ${f.size} B | Header ID: ${fp}\nDecrypt in the "Share (PK)" tab using the recipient's CAISSA-SEC private key${isPq ? ' + PSK' : ''}.`, 'ok');
