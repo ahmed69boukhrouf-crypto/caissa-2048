@@ -369,7 +369,7 @@
           <tr><td>Microsoft Z3 SMT Proofs</td><td>QF_BV formal bit-vector solver</td><td>5 / 5 theorems UNSAT (2<sup>256</sup> bijective)</td><td><span class="pass">PROVEN</span></td></tr>
           <tr><td>Valgrind Secret-Taint CT</td><td>BoringSSL / Trail of Bits method</td><td>0 errors from 0 contexts (0 secret branches)</td><td><span class="pass">0 ERRORS</span></td></tr>
           <tr><td>Google OSS-Fuzz (libFuzzer)</td><td>ASan + UBSan (Core + AEAD/SIV)</td><td>147,369 core + 39,973 AEAD/SIV execs &bull; 0 crashes, 0 UB</td><td><span class="pass">PASS</span></td></tr>
-          <tr><td>CAISSA-4096 C99 AVX2 Speed</td><td>Same-CPU Xeon 6973P-C &amp; 4 vCPU</td><td>1,631.3 MB/s (4 vCPU) &bull; 886.7 MB/s 1-core (vs 506.7 SHA3-256)</td><td><span class="pass">VERIFIED</span></td></tr>
+          <tr><td>CAISSA-4096 C99 AVX2 Speed</td><td>Same-CPU Single-Thread (i5-8365U)</td><td>520.3 MB/s CTR (8r) &bull; 150.2 MB/s SIV (8r, beats OpenSSL SW 125.3 MB/s)</td><td><span class="pass">VERIFIED</span></td></tr>
           <tr><td>All-in-One Binary Footprint</td><td>gcc -Os (AEAD + SIV + Hash)</td><td>3,548 bytes .text (3.5 KB, 0 .data/.bss)</td><td><span class="pass">PASS</span></td></tr>
           <tr><td>Constant-Time (dudect)</td><td>100k boards (2048b &amp; 4096b)</td><td>Welch t = 0.438 &amp; t = 1.231 (|t| &lt; 4.5)</td><td><span class="pass">PASS</span></td></tr>
           <tr><td>Exact DDT / LAT Bounds (&chi;<sub>5+3</sub>)</td><td>Exhaustive 32&times;32 &amp; 8&times;8</td><td>DP<sub>max</sub> = 2<sup>&minus;2</sup> &bull; |corr|<sub>max</sub> = 2<sup>&minus;1</sup></td><td><span class="pass">PROVEN</span></td></tr>
@@ -406,7 +406,7 @@ length= 64 gigabytes (2^36 bytes), time= 887s
         <tr><td>Dual Nonlinearity (ARX + &chi;)</td><td class="yes">YES (&chi;<sub>5+3</sub>)</td><td>S-box only</td><td>ARX only</td><td>&chi; only</td></tr>
         <tr><td>Constant-Time Without Hardware AES-NI</td><td class="yes">YES (dudect)</td><td class="no">Needs AES-NI</td><td class="yes">YES</td><td class="yes">YES</td></tr>
         <tr><td>Full-State Diffusion (1-Bit Input)</td><td class="yes">Round 1 (64/64)</td><td>3&ndash;4 rounds</td><td>4&ndash;5 rounds</td><td>3 rounds</td></tr>
-        <tr><td>Pure Software Throughput (4 vCPU C99)</td><td class="yes">1,631 MB/s</td><td>~300 MB/s (SW)</td><td>~1,500 MB/s</td><td>~600 MB/s</td></tr>
+        <tr><td>Pure Software Throughput (1T Same-CPU)</td><td>520 MB/s CTR (8r) / 150 MB/s SIV (8r)</td><td>3,503 MB/s (HW AES-NI) / 333 MB/s (SW)</td><td class="yes">2,513 MB/s (SW SIMD)</td><td>327 MB/s (SHA3-256)</td></tr>
         <tr><td>Self-Contained Hash + AEAD + SIV + KDF</td><td class="yes">100% ONE CORE</td><td class="no">Cipher only</td><td class="no">Cipher only</td><td>Hash/Sponge</td></tr>
       </tbody>
     </table>
@@ -645,9 +645,18 @@ length= 64 gigabytes (2^36 bytes), time= 887s
   import { loadCaissa4096Wasm } from './caissa4096_wasm.mjs';
   const out = document.getElementById('sivOut');
   const toHex = (u8) => Array.from(u8, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-  const MAGIC = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x31]); // "CSIV1"
+  const MAGIC_V1 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x31]); // "CSIV1" (legacy)
+  const MAGIC_V2 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x32]); // "CSIV2" (salted PBKDF2-600k)
   let caissaPromise = null;
   const getCaissa = () => (caissaPromise ||= loadCaissa4096Wasm('./caissa4096_siv.wasm'));
+
+  async function deriveSivKey(pass, salt) {
+    const raw = new TextEncoder().encode(pass);
+    try {
+      const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveBits']);
+      return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base, 256));
+    } finally { raw.fill(0); }
+  }
 
   function downloadBytes(bytes, filename) {
     const a = document.createElement('a');
@@ -660,12 +669,14 @@ length= 64 gigabytes (2^36 bytes), time= 887s
   document.getElementById('sivNonceBtn').onclick = async () => {
     try {
       const caissa = await getCaissa();
-      const key = caissa.hash(new TextEncoder().encode(document.getElementById('sivPass').value || 'demo'), 32);
+      const demoSalt = new TextEncoder().encode('CAISSA-DEMO-SALT');
+      const key = await deriveSivKey(document.getElementById('sivPass').value || 'demo', demoSalt);
       const repeatedNonce = new Uint8Array(16).fill(0x42); // SAME nonce reused!
       const p1 = new TextEncoder().encode('TRANSFER $100 TO ALICE - TX#001');
       const p2 = new TextEncoder().encode('TRANSFER $999 TO EVE   - TX#002');
       const e1 = caissa.sivEncrypt(key, repeatedNonce, p1);
       const e2 = caissa.sivEncrypt(key, repeatedNonce, p2);
+      key.fill(0);
       let sameSyn = 0;
       for (let i = 0; i < 16; i++) if (e1.syntheticNonce[i] === e2.syntheticNonce[i]) sameSyn++;
       out.textContent =
@@ -673,7 +684,7 @@ length= 64 gigabytes (2^36 bytes), time= 887s
         'Message 1: "TRANSFER $100 TO ALICE - TX#001"\n' +
         'Message 2: "TRANSFER $999 TO EVE   - TX#002"\n\n' +
         '[!] Standard AES-GCM / ChaCha20-Poly1305: C1 ^ C2 == P1 ^ P2 (CATASTROPHIC LEAK!)\n\n' +
-        '[PASS] CAISSA-4096 SIV (Pure Zero-Dep WASM):\n' +
+        '[PASS] CAISSA-4096 SIV (Pure Zero-Dep WASM, PBKDF2-SHA256 600k):\n' +
         `  Synthetic Nonce 1: ${toHex(e1.syntheticNonce)}\n` +
         `  Synthetic Nonce 2: ${toHex(e2.syntheticNonce)}\n` +
         `  Tag 1 (256-bit):   ${toHex(e1.tag).slice(0, 48)}...\n` +
@@ -690,24 +701,27 @@ length= 64 gigabytes (2^36 bytes), time= 887s
     try {
       const t0 = performance.now();
       const caissa = await getCaissa();
-      const key = caissa.hash(new TextEncoder().encode(document.getElementById('sivPass').value || ''), 32);
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const key = await deriveSivKey(document.getElementById('sivPass').value || '', salt);
       const nonce = crypto.getRandomValues(new Uint8Array(16));
       const pt = new Uint8Array(await f.arrayBuffer());
       const aad = new TextEncoder().encode(f.name);
       const enc = caissa.sivEncrypt(key, nonce, pt, aad);
+      key.fill(0);
       const nameBytes = aad;
-      // Format: MAGIC(5) | nameLen(2 BE) | name | synNonce(16) | tag(32) | ciphertext
-      const blob = new Uint8Array(5 + 2 + nameBytes.length + 16 + 32 + enc.ciphertext.length);
-      blob.set(MAGIC, 0);
-      blob[5] = (nameBytes.length >> 8) & 255;
-      blob[6] = nameBytes.length & 255;
-      blob.set(nameBytes, 7);
-      blob.set(enc.syntheticNonce, 7 + nameBytes.length);
-      blob.set(enc.tag, 23 + nameBytes.length);
-      blob.set(enc.ciphertext, 55 + nameBytes.length);
+      // Format CSIV2: MAGIC(5) | salt(16) | nameLen(2 BE) | name | synNonce(16) | tag(32) | ciphertext
+      const blob = new Uint8Array(5 + 16 + 2 + nameBytes.length + 16 + 32 + enc.ciphertext.length);
+      blob.set(MAGIC_V2, 0);
+      blob.set(salt, 5);
+      blob[21] = (nameBytes.length >> 8) & 255;
+      blob[22] = nameBytes.length & 255;
+      blob.set(nameBytes, 23);
+      blob.set(enc.syntheticNonce, 23 + nameBytes.length);
+      blob.set(enc.tag, 39 + nameBytes.length);
+      blob.set(enc.ciphertext, 71 + nameBytes.length);
       const dt = (performance.now() - t0).toFixed(1);
       downloadBytes(blob, f.name + '.csiv');
-      out.textContent = `[PASS] Encrypted "${f.name}" (${pt.length} bytes) in ${dt} ms inside browser RAM!\nSynthetic Nonce: ${toHex(enc.syntheticNonce)}\n256-bit Tag:     ${toHex(enc.tag)}\nDownloaded:      ${f.name}.csiv (0 bytes uploaded)`;
+      out.textContent = `[PASS] Encrypted "${f.name}" (${pt.length} bytes) in ${dt} ms inside browser RAM (Salted PBKDF2-600k)!\nSalt (16B):      ${toHex(salt)}\nSynthetic Nonce: ${toHex(enc.syntheticNonce)}\n256-bit Tag:     ${toHex(enc.tag)}\nDownloaded:      ${f.name}.csiv (0 bytes uploaded)`;
     } catch (err) {
       out.textContent = '[ERROR] ' + err.message;
     }
@@ -719,23 +733,38 @@ length= 64 gigabytes (2^36 bytes), time= 887s
     try {
       const caissa = await getCaissa();
       const raw = new Uint8Array(await f.arrayBuffer());
-      if (raw.length < 55 || !MAGIC.every((v, i) => raw[i] === v)) {
-        out.textContent = '[REJECTED] Not a valid CSIV1 file.'; return;
+      const isV2 = raw.length >= 71 && MAGIC_V2.every((v, i) => raw[i] === v);
+      const isV1 = !isV2 && raw.length >= 55 && MAGIC_V1.every((v, i) => raw[i] === v);
+      if (!isV2 && !isV1) {
+        out.textContent = '[REJECTED] Not a valid CSIV1/CSIV2 file.'; return;
       }
-      const nLen = (raw[5] << 8) | raw[6];
-      const nameBytes = raw.slice(7, 7 + nLen);
-      const origName = new TextDecoder().decode(nameBytes);
-      const syn = raw.slice(7 + nLen, 23 + nLen);
-      const tag = raw.slice(23 + nLen, 55 + nLen);
-      const ct = raw.slice(55 + nLen);
-      const key = caissa.hash(new TextEncoder().encode(document.getElementById('sivPass').value || ''), 32);
+      let origName, nameBytes, syn, tag, ct, key;
+      if (isV2) {
+        const salt = raw.slice(5, 21);
+        const nLen = (raw[21] << 8) | raw[22];
+        nameBytes = raw.slice(23, 23 + nLen);
+        origName = new TextDecoder().decode(nameBytes);
+        syn = raw.slice(23 + nLen, 39 + nLen);
+        tag = raw.slice(39 + nLen, 71 + nLen);
+        ct = raw.slice(71 + nLen);
+        key = await deriveSivKey(document.getElementById('sivPass').value || '', salt);
+      } else {
+        const nLen = (raw[5] << 8) | raw[6];
+        nameBytes = raw.slice(7, 7 + nLen);
+        origName = new TextDecoder().decode(nameBytes);
+        syn = raw.slice(7 + nLen, 23 + nLen);
+        tag = raw.slice(23 + nLen, 55 + nLen);
+        ct = raw.slice(55 + nLen);
+        key = caissa.hash(new TextEncoder().encode(document.getElementById('sivPass').value || ''), 32);
+      }
       const pt = caissa.sivDecrypt(key, syn, ct, tag, nameBytes);
+      key.fill(0);
       if (!pt) {
         out.textContent = '[REJECTED] Authentication failed! Wrong passphrase OR tampered ciphertext/filename.';
         return;
       }
       downloadBytes(pt, origName);
-      out.textContent = `[PASS] 256-bit tag verified in constant time! Decrypted "${origName}" (${pt.length} bytes) locally.`;
+      out.textContent = `[PASS] 256-bit tag verified in constant time! Decrypted "${origName}" (${pt.length} bytes) locally${isV1 ? ' (legacy CSIV1 format)' : ''}.`;
     } catch (err) {
       out.textContent = '[ERROR] ' + err.message;
     }

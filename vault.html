@@ -192,7 +192,7 @@
       <div style="display:flex;flex-direction:column;gap:5px;">
         <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);">
           <input type="checkbox" id="stealthMode" checked style="accent-color:#38bdf8;">
-          <span id="stealthLabel">Zero-metadata stealth + 16 MB RAM-hard KDF (CHYB3)</span>
+          <span id="stealthLabel">Zero-metadata stealth + PBKDF2-600k / HKDF (CHYB2)</span>
         </label>
         <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);">
           <input type="checkbox" id="directDisk" checked style="accent-color:#38bdf8;">
@@ -232,8 +232,8 @@
     <div class="input-row"><input type="text" id="pkPubInput" placeholder="Recipient Public Key (CAISSA-PUB:...)"></div>
     <div class="input-row"><input type="password" id="pkSecInput" placeholder="Your Private Key for decrypting (CAISSA-SEC:...)"><button type="button" class="btn" id="pkToggleSec">Show</button></div>
     <div class="input-row" style="margin-bottom:12px;">
-      <input type="password" id="pkPskInput" placeholder="Optional Post-Quantum 256-bit PSK (RFC 8784 Hybrid)">
-      <button type="button" class="btn" id="pkGenPskBtn">Gen PQ-PSK</button>
+      <input type="password" id="pkPskInput" placeholder="Optional 256-bit Pre-Shared Key (RFC 8784 PSK, not a PQ KEM)">
+      <button type="button" class="btn" id="pkGenPskBtn">Gen PSK</button>
     </div>
     <div class="actions">
       <button type="button" class="btn btn-primary" id="pkEncBtn">Encrypt for Public Key</button>
@@ -244,9 +244,9 @@
 
   <!-- TAB 3: PLAUSIBLE DENIABILITY / DECOY (CDEN1) -->
   <section class="panel" id="tab-decoy">
-    <div class="section-label">Plausible Deniability — Dual-Passphrase Decoy Container</div>
+    <div class="section-label">Dual-Slot Hidden Container (CDEN1)</div>
     <p style="margin:0 0 14px;font-size:13px;color:var(--muted);line-height:1.55;">
-      Pack <strong>two independent files</strong> inside one indistinguishable <code>.caissa</code> container with equalized random padding. Passphrase #1 opens the harmless <strong>Decoy file</strong>; Passphrase #2 opens your <strong>Hidden Secret file</strong> (decrypt in the main Vault tab).
+      Pack <strong>two independent files</strong> inside one dual-slot <code>.caissa</code> container with equalized random padding. Passphrase #1 opens <strong>Slot #1</strong>; Passphrase #2 opens <strong>Slot #2</strong> (note: uses <code>CDEN1</code> format header, designed for dual-passphrase separation rather than forensic plausible deniability).
     </p>
     <div class="input-row">
       <button type="button" class="btn btn-secondary" id="decoyPickBtn">1. Pick Decoy File</button>
@@ -299,9 +299,9 @@
     <div class="notice" id="auditOut">Click above to verify the pinned WASM SHA-256 digest or inspect any .caissa / .csiv / .cvault container without decrypting.</div>
     <div class="notice" id="inspectOut" style="margin-top:10px;display:none;"></div>
 
-    <div class="section-label" style="margin-top:18px;">Proof-of-Origin Certificate (Anti-AI-Fake &amp; IP Ownership)</div>
+    <div class="section-label" style="margin-top:18px;">Local Integrity Receipt (Ephemeral ECDSA P-256)</div>
     <p style="margin:0 0 10px;font-size:12.5px;color:var(--muted);line-height:1.5;">
-      Create a signed zero-knowledge ownership receipt (<strong>ECDSA P-256</strong> + dual <strong>CAISSA-4096 &amp; SHA-256</strong> hash) proving a file existed unchanged at this timestamp without revealing its contents.
+      Create a locally signed file-integrity receipt (ephemeral browser <strong>ECDSA P-256</strong> key + dual <strong>CAISSA-4096 &amp; SHA-256</strong> digest + local device clock) for self-verification. For legally binding timestamps, anchor the hash via RFC 3161 or OpenTimestamps.
     </p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
       <button type="button" class="btn btn-primary btn-sm" id="signProofBtn">Sign File Proof-of-Origin (.json)</button>
@@ -528,8 +528,15 @@
 
   document.getElementById('genPass').onclick = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_';
-    const r = crypto.getRandomValues(new Uint8Array(24));
-    passEl.value = Array.from(r, (b) => chars[b % chars.length]).join('');
+    const limit = Math.floor(256 / chars.length) * chars.length; // Rejection sampling (0 modulo bias)
+    let out = '';
+    while (out.length < 24) {
+      const r = crypto.getRandomValues(new Uint8Array(32));
+      for (const b of r) {
+        if (b < limit) { out += chars[b % chars.length]; if (out.length === 24) break; }
+      }
+    }
+    passEl.value = out;
     passEl.type = 'text';
     document.getElementById('togglePass').textContent = 'Hide';
     updateMeter();
@@ -698,16 +705,17 @@
       if (engine === 'hybrid') {
         const salt = crypto.getRandomValues(new Uint8Array(16));
         const baseIv = crypto.getRandomValues(new Uint8Array(12));
-        const raw64 = useStealth ? await deriveMemHardBits(pw, salt, 512) : await deriveBits(pw, salt, 512);
+        // Standard constant-time PBKDF2-SHA256 (600,000 iters) — eliminates custom cache-timing mixer
+        const raw64 = await deriveBits(pw, salt, 512);
         const keyCaissa = raw64.slice(0, 32);
         const keyAes = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['encrypt']);
         raw64.fill(0);
         try {
           const caissa = await getCaissa();
           if (useStealth) {
-            // CHYB3(5) | salt(16) | baseIv(12) | chunkCount(4) — Stealth + 16 MB RAM-hard KDF!
+            // CHYB2(5) | salt(16) | baseIv(12) | chunkCount(4) — Stealth + constant-time PBKDF2-600k
             const hdr = new Uint8Array(37);
-            hdr.set(MAGIC_HYB3, 0);
+            hdr.set(MAGIC_HYB2, 0);
             hdr.set(salt, 5);
             hdr.set(baseIv, 21);
             new DataView(hdr.buffer).setUint32(33, totalChunks);
@@ -832,12 +840,16 @@
       const keyAes = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['decrypt']);
       raw64.fill(0);
       let sink = null;
+      const bufferAll = file.size <= 64 * 1024 * 1024; // Buffer & verify ALL chunks + EOF before writing for <=64 MB
+      const verifiedChunks = [];
       try {
         const caissa = await getCaissa();
         let pos = 37, totalPt = 0, origName = 'decrypted_file';
         for (let i = 0; i < totalChunks; i++) {
+          if (pos + 4 > file.size) throw new Error('Truncated chunk header');
           const outerLen = new DataView(await file.slice(pos, pos + 4).arrayBuffer()).getUint32(0);
           pos += 4;
+          if (pos + outerLen > file.size) throw new Error('Truncated chunk payload');
           const outer = new Uint8Array(await file.slice(pos, pos + outerLen).arrayBuffer());
           pos += outerLen;
           const aad = stealthAad(salt, i, i === totalChunks - 1);
@@ -848,17 +860,22 @@
             const nLen = (pt[0] << 8) | pt[1];
             origName = new TextDecoder().decode(pt.slice(2, 2 + nLen));
             pt = pt.slice(2 + nLen);
-            sink = await openOutputSink(origName, dirHandle);
+            if (!bufferAll) sink = await openOutputSink(origName, dirHandle);
           }
-          await sink.write(pt);
+          if (bufferAll) verifiedChunks.push(pt);
+          else await sink.write(pt);
           totalPt += pt.length;
           setProgress(Math.round(((i + 1) / totalChunks) * 100));
           setStatus(log, `${idxLabel}Verifying stealth layers for "${origName}" (${i + 1}/${totalChunks})...`);
         }
         if (pos !== file.size) throw new Error('Trailing bytes');
+        if (bufferAll) {
+          sink = await openOutputSink(origName, dirHandle);
+          for (const ch of verifiedChunks) await sink.write(ch);
+        }
         await sink.close();
         return { origName, bytes: totalPt, disk: sink.disk };
-      } catch (e) { if (sink) await sink.abort().catch(() => {}); throw e; }
+      } catch (e) { verifiedChunks.length = 0; if (sink) await sink.abort().catch(() => {}); throw e; }
       finally { keyCaissa.fill(0); }
     } else if (file.size >= 70 && MAGIC_DEN1.every((v, i) => head[i] === v)) {
       const raw = new Uint8Array(await file.arrayBuffer());
