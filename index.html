@@ -328,14 +328,14 @@
       <div class="pipe-step">
         <div class="pipe-num">05 / SYMMETRY</div>
         <div class="pipe-title">Prime-Root NUMS</div>
-        <div class="pipe-desc">Asymmetric frac(&radic;p<sub>k</sub>) constants for primes p<sub>k</sub> &ge; 101 eliminate slide &amp; rotational attacks.</div>
+        <div class="pipe-desc">Asymmetric frac(&radic;p<sub>k</sub>) constants for primes p<sub>k</sub> &ge; 101 break trivial zero-state fixed points and single-round rotational symmetry.</div>
       </div>
     </div>
 
     <div class="grid-3">
       <div class="card">
         <div class="card-k">CaissaParallelAead &amp; CAISSA-SIV</div>
-        <h3>1.63 GB/s Pure AEAD + Nonce-Misuse SIV</h3>
+        <h3>520 MB/s 1T CTR / 150 MB/s 1T SIV (1.63 GB/s 4-vCPU CTR)</h3>
         <p>AVX2 parallel keystream encryption paired with a 256-bit Merkle-Sponge MAC and synthetic SIV nonces — zero XOR leaks even on nonce reuse.</p>
       </div>
       <div class="card">
@@ -381,14 +381,14 @@
         <div class="term-bar"><span>github-actions &mdash; ubuntu-latest</span><span>CAISSA-4096 &amp; PractRand</span></div>
         <div class="term-body"><span class="t-dim">$ gcc -O3 -march=native -mavx2 -fopenmp bench_4096.c -lm &amp;&amp; ./bench_4096</span>
 <span class="t-green">[PASS] AVX2 4-Lane + 4x4 Transpose == Scalar (2048 B)</span>
-Single-Core AVX2 (8 rounds):             <span class="t-cyan">627.4 MB/s</span>
+Single-Core AVX2 (8r, GitHub Actions Xeon 1T): <span class="t-cyan">627.4 MB/s</span>
 Multi-Core OpenMP + AVX2 (8 rounds):    <span class="t-green">1631.3 MB/s</span>
 Multi-Core OpenMP + AVX2 (12 rounds):   <span class="t-cyan">1073.5 MB/s</span>
 dudect Constant-Time (100k boards):     <span class="t-green">t = 1.231 [PASS]</span>
 
-<span class="t-dim">$ ./CAISSAPure stream 65552 | ./RNG_test stdin64 -tlmax 64GB</span>
-length= 64 gigabytes (2^36 bytes), time= 887s
-  <span class="t-green">no anomalies in 340 test result(s) [PASS]</span></div>
+<span class="t-dim">$ ./CAISSAPure stream 65552 | ./RNG_test stdin64 -tlmax 1TB</span>
+length= 1 terabyte (2^40 bytes), time= 4051s
+  <span class="t-green">no anomalies in 397 test result(s) [PASS]</span></div>
       </div>
     </div>
   </section>
@@ -603,7 +603,7 @@ length= 64 gigabytes (2^36 bytes), time= 887s
 
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:16px;">
     <div>
-      <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:6px;">Passphrase (hashed locally with CAISSA-4096)</label>
+      <label style="display:block;font-size:12px;color:#94a3b8;margin-bottom:6px;">Passphrase (stretched locally with salted PBKDF2-SHA256 600k)</label>
       <input id="sivPass" type="password" value="demo-vm-safe-key-2026" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid #334155;background:#020617;color:#f8fafc;font-size:14px;">
     </div>
     <div>
@@ -645,10 +645,33 @@ length= 64 gigabytes (2^36 bytes), time= 887s
   import { loadCaissa4096Wasm } from './caissa4096_wasm.mjs';
   const out = document.getElementById('sivOut');
   const toHex = (u8) => Array.from(u8, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const EXPECTED_WASM_SHA256 = 'd75e4e9e300117ce67c8b08ef8fa7a6f046c8d87d484fed5f24e05f7ef58751a';
   const MAGIC_V1 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x31]); // "CSIV1" (legacy unsalted)
   const MAGIC_V3 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x33]); // "CSIV3" (single-shot salted PBKDF2-600k; avoids CSIV2 chunked collision)
   let caissaPromise = null;
-  const getCaissa = () => (caissaPromise ||= loadCaissa4096Wasm('./caissa4096_siv.wasm'));
+  async function loadVerifiedCaissa() {
+    const res = await fetch('./caissa4096_siv.wasm');
+    if (!res.ok) throw new Error('Failed to fetch WASM binary');
+    const buf = await res.arrayBuffer();
+    const dig = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+    const got = Array.from(dig, b => b.toString(16).padStart(2, '0')).join('');
+    if (got !== EXPECTED_WASM_SHA256) {
+      throw new Error(`WASM SHA-256 mismatch! Expected ${EXPECTED_WASM_SHA256.slice(0, 16)}..., got ${got.slice(0, 16)}...`);
+    }
+    return loadCaissa4096Wasm(buf);
+  }
+  const getCaissa = () => (caissaPromise ||= loadVerifiedCaissa());
+
+  function sanitizeFilename(name) {
+    const cleaned = String(name ?? '')
+      .replace(/[/\\]/g, '_')
+      .replace(/[<>:"|?*]/g, '_')
+      .replace(/[\x00-\x1f]/g, '')
+      .replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
+      .replace(/^\.+/, '')
+      .trim();
+    return cleaned || 'decrypted_file';
+  }
 
   async function deriveSivKey(pass, salt) {
     const raw = new TextEncoder().encode(pass);
@@ -671,12 +694,14 @@ length= 64 gigabytes (2^36 bytes), time= 887s
       const caissa = await getCaissa();
       const demoSalt = new TextEncoder().encode('CAISSA-DEMO-SALT');
       const key = await deriveSivKey(document.getElementById('sivPass').value || 'demo', demoSalt);
-      const repeatedNonce = new Uint8Array(16).fill(0x42); // SAME nonce reused!
-      const p1 = new TextEncoder().encode('TRANSFER $100 TO ALICE - TX#001');
-      const p2 = new TextEncoder().encode('TRANSFER $999 TO EVE   - TX#002');
-      const e1 = caissa.sivEncrypt(key, repeatedNonce, p1);
-      const e2 = caissa.sivEncrypt(key, repeatedNonce, p2);
-      key.fill(0);
+      let e1, e2;
+      try {
+        const repeatedNonce = new Uint8Array(16).fill(0x42); // SAME nonce reused!
+        const p1 = new TextEncoder().encode('TRANSFER $100 TO ALICE - TX#001');
+        const p2 = new TextEncoder().encode('TRANSFER $999 TO EVE   - TX#002');
+        e1 = caissa.sivEncrypt(key, repeatedNonce, p1);
+        e2 = caissa.sivEncrypt(key, repeatedNonce, p2);
+      } finally { key.fill(0); }
       let sameSyn = 0;
       for (let i = 0; i < 16; i++) if (e1.syntheticNonce[i] === e2.syntheticNonce[i]) sameSyn++;
       out.textContent =
@@ -706,8 +731,10 @@ length= 64 gigabytes (2^36 bytes), time= 887s
       const nonce = crypto.getRandomValues(new Uint8Array(16));
       const pt = new Uint8Array(await f.arrayBuffer());
       const aad = new TextEncoder().encode(f.name);
-      const enc = caissa.sivEncrypt(key, nonce, pt, aad);
-      key.fill(0);
+      let enc;
+      try {
+        enc = caissa.sivEncrypt(key, nonce, pt, aad);
+      } finally { key.fill(0); }
       const nameBytes = aad;
       // Format CSIV3: MAGIC(5) | salt(16) | nameLen(2 BE) | name | synNonce(16) | tag(32) | ciphertext
       const blob = new Uint8Array(5 + 16 + 2 + nameBytes.length + 16 + 32 + enc.ciphertext.length);
@@ -742,23 +769,34 @@ length= 64 gigabytes (2^36 bytes), time= 887s
       if (isV3) {
         const salt = raw.slice(5, 21);
         const nLen = (raw[21] << 8) | raw[22];
+        if (71 + nLen > raw.length) {
+          out.textContent = '[REJECTED] Truncated CSIV3 header.'; return;
+        }
         nameBytes = raw.slice(23, 23 + nLen);
-        origName = new TextDecoder().decode(nameBytes);
+        origName = sanitizeFilename(new TextDecoder().decode(nameBytes));
         syn = raw.slice(23 + nLen, 39 + nLen);
         tag = raw.slice(39 + nLen, 71 + nLen);
         ct = raw.slice(71 + nLen);
         key = await deriveSivKey(document.getElementById('sivPass').value || '', salt);
       } else {
         const nLen = (raw[5] << 8) | raw[6];
+        if (55 + nLen > raw.length) {
+          out.textContent = '[REJECTED] Truncated CSIV1 header.'; return;
+        }
         nameBytes = raw.slice(7, 7 + nLen);
-        origName = new TextDecoder().decode(nameBytes);
+        origName = sanitizeFilename(new TextDecoder().decode(nameBytes));
         syn = raw.slice(7 + nLen, 23 + nLen);
         tag = raw.slice(23 + nLen, 55 + nLen);
         ct = raw.slice(55 + nLen);
-        key = caissa.hash(new TextEncoder().encode(document.getElementById('sivPass').value || ''), 32);
+        const pwBytes = new TextEncoder().encode(document.getElementById('sivPass').value || '');
+        try {
+          key = caissa.hash(pwBytes, 32);
+        } finally { pwBytes.fill(0); }
       }
-      const pt = caissa.sivDecrypt(key, syn, ct, tag, nameBytes);
-      key.fill(0);
+      let pt;
+      try {
+        pt = caissa.sivDecrypt(key, syn, ct, tag, nameBytes);
+      } finally { key.fill(0); }
       if (!pt) {
         out.textContent = '[REJECTED] Authentication failed! Wrong passphrase OR tampered ciphertext/filename.';
         return;

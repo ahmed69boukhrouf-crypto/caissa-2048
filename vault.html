@@ -354,6 +354,7 @@
 
   let engine = 'hybrid';
   let selectedFiles = [];
+  let decoyFile = null, secretFile = null;
   let keyfileHash = null;
   let keyfileName = '';
   let clipTimer = null;
@@ -404,6 +405,18 @@
     updateMeter();
     document.getElementById('shareA').value = '';
     document.getElementById('shareB').value = '';
+    document.getElementById('shamirOut').textContent = 'Enter a passphrase in the Vault tab to split it, or paste 2 shares above to recover.';
+    const pkSec = document.getElementById('pkSecInput');
+    pkSec.value = '';
+    pkSec.type = 'password';
+    document.getElementById('pkToggleSec').textContent = 'Show';
+    document.getElementById('pkPskInput').value = '';
+    document.getElementById('decoyPass').value = '';
+    document.getElementById('secretPass').value = '';
+    decoyFile = null;
+    secretFile = null;
+    document.getElementById('decoyPickBtn').textContent = '1. Pick Decoy File';
+    document.getElementById('secretPickBtn').textContent = '2. Pick Hidden File';
     if (keyfileHash) { keyfileHash.fill(0); keyfileHash = null; }
     keyfileName = '';
     keyfileStatus.textContent = '2FA Keyfile: None (optional extra 256-bit entropy)';
@@ -583,6 +596,17 @@
   }
   passEl.oninput = updateMeter;
 
+  function sanitizeFilename(name) {
+    const cleaned = String(name ?? '')
+      .replace(/[/\\]/g, '_')
+      .replace(/[<>:"|?*]/g, '_')
+      .replace(/[\x00-\x1f]/g, '')
+      .replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
+      .replace(/^\.+/, '')
+      .trim();
+    return cleaned || 'decrypted_file';
+  }
+
   function saveBlob(parts, name) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' }));
@@ -610,7 +634,7 @@
     return {
       write: async (u8) => { parts.push(u8); },
       close: async () => { saveBlob(parts, outName); },
-      abort: async () => { parts.length = 0; },
+      abort: async () => { for (const p of parts) p.fill(0); parts.length = 0; },
       disk: false
     };
   }
@@ -622,6 +646,7 @@
     combined.set(pwBytes, 0);
     combined[pwBytes.length] = 0;
     combined.set(keyfileHash, pwBytes.length + 1);
+    pwBytes.fill(0);
     return combined;
   }
   async function deriveBits(pass, salt, bitLen) {
@@ -644,32 +669,34 @@
     const seed64 = await deriveBits(pass, salt, 512);
     const WORDS = 4 * 1024 * 1024; // 16 MB
     const mem = new Uint32Array(WORDS);
-    const dv = new DataView(seed64.buffer);
-    let s0 = dv.getUint32(0), s1 = dv.getUint32(4), s2 = dv.getUint32(8), s3 = dv.getUint32(12);
-    for (let i = 0; i < WORDS; i++) {
-      s0 = (s0 + s1 + i) >>> 0;
-      s1 = (((s1 << 13) | (s1 >>> 19)) ^ s0) >>> 0;
-      s2 = (s2 ^ (s0 + 0x9e3779b9)) >>> 0;
-      s3 = (((s3 << 7) | (s3 >>> 25)) + s2) >>> 0;
-      mem[i] = (s0 ^ s3) >>> 0;
-    }
-    // Data-dependent random-access pass (GPU/ASIC memory-bandwidth barrier)
-    let acc = s1 ^ s2;
-    for (let i = 0; i < WORDS; i += 4) {
-      const idx = (acc ^ mem[i]) & (WORDS - 1);
-      acc = (acc + mem[idx] + mem[(i + 1) & (WORDS - 1)]) >>> 0;
-      acc = ((acc << 11) | (acc >>> 21)) >>> 0;
-      mem[idx] = (mem[idx] ^ acc) >>> 0;
-    }
     const tail = new Uint8Array(64);
-    const tdv = new DataView(tail.buffer);
-    for (let j = 0; j < 16; j++) tdv.setUint32(j * 4, mem[(acc + j * 257) & (WORDS - 1)] ^ dv.getUint32((j * 4) & 60));
-    mem.fill(0);
-    seed64.fill(0);
-    const base = await crypto.subtle.importKey('raw', tail, 'HKDF', false, ['deriveBits']);
-    const out = new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info: new TextEncoder().encode('CAISSA-CHYB3-MEMHARD16M') }, base, bitLen));
-    tail.fill(0);
-    return out;
+    try {
+      const dv = new DataView(seed64.buffer);
+      let s0 = dv.getUint32(0), s1 = dv.getUint32(4), s2 = dv.getUint32(8), s3 = dv.getUint32(12);
+      for (let i = 0; i < WORDS; i++) {
+        s0 = (s0 + s1 + i) >>> 0;
+        s1 = (((s1 << 13) | (s1 >>> 19)) ^ s0) >>> 0;
+        s2 = (s2 ^ (s0 + 0x9e3779b9)) >>> 0;
+        s3 = (((s3 << 7) | (s3 >>> 25)) + s2) >>> 0;
+        mem[i] = (s0 ^ s3) >>> 0;
+      }
+      // Data-dependent random-access pass (GPU/ASIC memory-bandwidth barrier)
+      let acc = s1 ^ s2;
+      for (let i = 0; i < WORDS; i += 4) {
+        const idx = (acc ^ mem[i]) & (WORDS - 1);
+        acc = (acc + mem[idx] + mem[(i + 1) & (WORDS - 1)]) >>> 0;
+        acc = ((acc << 11) | (acc >>> 21)) >>> 0;
+        mem[idx] = (mem[idx] ^ acc) >>> 0;
+      }
+      const tdv = new DataView(tail.buffer);
+      for (let j = 0; j < 16; j++) tdv.setUint32(j * 4, mem[(acc + j * 257) & (WORDS - 1)] ^ dv.getUint32((j * 4) & 60));
+      const base = await crypto.subtle.importKey('raw', tail, 'HKDF', false, ['deriveBits']);
+      return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info: new TextEncoder().encode('CAISSA-CHYB3-MEMHARD16M') }, base, bitLen));
+    } finally {
+      mem.fill(0);
+      seed64.fill(0);
+      tail.fill(0);
+    }
   }
 
   function stealthAad(salt, idx, isFinal) {
@@ -709,7 +736,7 @@
         // Standard constant-time PBKDF2-SHA256 (600,000 iters) — eliminates custom cache-timing mixer
         const raw64 = await deriveBits(pw, salt, 512);
         const keyCaissa = raw64.slice(0, 32);
-        const keyAes = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['encrypt']);
+        const keyAes = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['encrypt']);
         raw64.fill(0);
         try {
           const caissa = await getCaissa();
@@ -836,9 +863,10 @@
       const salt = hdr.slice(5, 21);
       const baseIv = hdr.slice(21, 33);
       const totalChunks = new DataView(hdr.buffer).getUint32(33);
+      if (totalChunks < 1) throw new Error('Invalid chunk count');
       const raw64 = isHyb3 ? await deriveMemHardBits(pw, salt, 512) : await deriveBits(pw, salt, 512);
       const keyCaissa = raw64.slice(0, 32);
-      const keyAes = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['decrypt']);
+      const keyAes = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['decrypt']);
       raw64.fill(0);
       let sink = null;
       const bufferAll = file.size <= 64 * 1024 * 1024; // Buffer & verify ALL chunks + EOF before writing for <=64 MB
@@ -855,11 +883,14 @@
           pos += outerLen;
           const aad = stealthAad(salt, i, i === totalChunks - 1);
           const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: aad }, keyAes, outer));
+          if (inner.length < 48) throw new Error('Truncated inner payload');
           let pt = caissa.sivDecrypt(keyCaissa, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), aad);
           if (!pt) throw new Error('Inner SIV verification failed');
           if (i === 0) {
+            if (pt.length < 2) throw new Error('Truncated filename length');
             const nLen = (pt[0] << 8) | pt[1];
-            origName = new TextDecoder().decode(pt.slice(2, 2 + nLen));
+            if (2 + nLen > pt.length) throw new Error('Truncated filename');
+            origName = sanitizeFilename(new TextDecoder().decode(pt.slice(2, 2 + nLen)));
             pt = pt.slice(2 + nLen);
             if (!bufferAll) sink = await openOutputSink(origName, dirHandle);
           }
@@ -876,14 +907,16 @@
         }
         await sink.close();
         return { origName, bytes: totalPt, disk: sink.disk };
-      } catch (e) { verifiedChunks.length = 0; if (sink) await sink.abort().catch(() => {}); throw e; }
+      } catch (e) { for (const ch of verifiedChunks) ch.fill(0); verifiedChunks.length = 0; if (sink) await sink.abort().catch(() => {}); throw e; }
       finally { keyCaissa.fill(0); }
     } else if (file.size >= 70 && MAGIC_DEN1.every((v, i) => head[i] === v)) {
       const raw = new Uint8Array(await file.arrayBuffer());
       const dv = new DataView(raw.buffer);
       const saltA = raw.slice(5, 21), ivA = raw.slice(21, 33), lenA = dv.getUint32(33);
       const offB = 37 + lenA;
+      if (offB + 32 > raw.length) throw new Error('Invalid CDEN1 container or trailing bytes');
       const saltB = raw.slice(offB, offB + 16), ivB = raw.slice(offB + 16, offB + 28), lenB = dv.getUint32(offB + 28);
+      if (offB + 32 + lenB !== raw.length) throw new Error('Invalid CDEN1 container or trailing bytes');
       const slots = [
         { salt: saltA, iv: ivA, ct: raw.slice(37, 37 + lenA) },
         { salt: saltB, iv: ivB, ct: raw.slice(offB + 32, offB + 32 + lenB) }
@@ -892,15 +925,18 @@
       for (const sl of slots) {
         const raw64 = await deriveBits(pw, sl.salt, 512);
         const kC = raw64.slice(0, 32);
-        const kA = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['decrypt']);
+        const kA = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['decrypt']);
         raw64.fill(0);
         try {
           const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sl.iv, additionalData: sl.salt }, kA, sl.ct));
+          if (inner.length < 48) continue;
           const pt = caissa.sivDecrypt(kC, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), sl.salt);
-          if (!pt) continue;
+          if (!pt || pt.length < 2) continue;
           const nLen = (pt[0] << 8) | pt[1];
-          const origName = new TextDecoder().decode(pt.slice(2, 2 + nLen));
+          if (pt.length < 6 + nLen) continue;
+          const origName = sanitizeFilename(new TextDecoder().decode(pt.slice(2, 2 + nLen)));
           const dataLen = new DataView(pt.buffer, pt.byteOffset + 2 + nLen, 4).getUint32(0);
+          if (6 + nLen + dataLen > pt.length) continue;
           const data = pt.slice(6 + nLen, 6 + nLen + dataLen);
           const sink = await openOutputSink(origName, dirHandle);
           await sink.write(data); await sink.close();
@@ -910,38 +946,51 @@
       throw new Error('Auth failed');
     } else if (file.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
       const nLen = (head[5] << 8) | head[6];
+      if (39 + nLen > file.size) throw new Error('Truncated CHYB1 header');
       const hdr = new Uint8Array(await file.slice(0, 39 + nLen).arrayBuffer());
       const nameBytes = hdr.slice(7, 7 + nLen);
-      const origName = new TextDecoder().decode(nameBytes);
+      const origName = sanitizeFilename(new TextDecoder().decode(nameBytes));
       const salt = hdr.slice(7 + nLen, 23 + nLen);
       const baseIv = hdr.slice(23 + nLen, 35 + nLen);
       const totalChunks = new DataView(hdr.buffer).getUint32(35 + nLen);
+      if (totalChunks < 1) throw new Error('Invalid chunk count');
       const raw64 = await deriveBits(pw, salt, 512);
       const keyCaissa = raw64.slice(0, 32);
-      const keyAes = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['decrypt']);
+      const keyAes = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['decrypt']);
       raw64.fill(0);
-      const sink = await openOutputSink(origName, dirHandle);
+      let sink = null;
+      const bufferAll = file.size <= 64 * 1024 * 1024;
+      const verifiedChunks = [];
       try {
         const caissa = await getCaissa();
         let pos = 39 + nLen, totalPt = 0;
         for (let i = 0; i < totalChunks; i++) {
+          if (pos + 4 > file.size) throw new Error('Truncated chunk header');
           const outerLen = new DataView(await file.slice(pos, pos + 4).arrayBuffer()).getUint32(0);
           pos += 4;
+          if (pos + outerLen > file.size) throw new Error('Truncated chunk payload');
           const outer = new Uint8Array(await file.slice(pos, pos + outerLen).arrayBuffer());
           pos += outerLen;
           const aad = chunkAad(nameBytes, i, i === totalChunks - 1);
           const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: aad }, keyAes, outer));
+          if (inner.length < 48) throw new Error('Truncated inner payload');
           const pt = caissa.sivDecrypt(keyCaissa, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), aad);
           if (!pt) throw new Error('Inner SIV verification failed');
-          await sink.write(pt);
+          if (!bufferAll && i === 0) sink = await openOutputSink(origName, dirHandle);
+          if (bufferAll) verifiedChunks.push(pt);
+          else await sink.write(pt);
           totalPt += pt.length;
           setProgress(Math.round(((i + 1) / totalChunks) * 100));
           setStatus(log, `${idxLabel}Verifying & decrypting "${origName}" (${i + 1}/${totalChunks})...`);
         }
         if (pos !== file.size) throw new Error('Trailing bytes');
+        if (bufferAll) {
+          sink = await openOutputSink(origName, dirHandle);
+          for (const ch of verifiedChunks) await sink.write(ch);
+        }
         await sink.close();
         return { origName, bytes: totalPt, disk: sink.disk };
-      } catch (e) { await sink.abort().catch(() => {}); throw e; }
+      } catch (e) { for (const ch of verifiedChunks) ch.fill(0); verifiedChunks.length = 0; if (sink) await sink.abort().catch(() => {}); throw e; }
       finally { keyCaissa.fill(0); }
     } else if (file.size >= 71 && MAGIC_SIV3.every((v, i) => head[i] === v)) {
       const raw = new Uint8Array(await file.arrayBuffer());
@@ -949,7 +998,7 @@
       const nLen = (raw[21] << 8) | raw[22];
       if (71 + nLen > raw.length) throw new Error('Truncated CSIV3 header');
       const nameBytes = raw.slice(23, 23 + nLen);
-      const origName = new TextDecoder().decode(nameBytes);
+      const origName = sanitizeFilename(new TextDecoder().decode(nameBytes));
       const syn = raw.slice(23 + nLen, 39 + nLen);
       const tag = raw.slice(39 + nLen, 71 + nLen);
       const ct = raw.slice(71 + nLen);
@@ -964,66 +1013,89 @@
       } finally { key.fill(0); }
     } else if (file.size >= 27 && MAGIC_SIV2.every((v, i) => head[i] === v)) {
       const nLen = (head[5] << 8) | head[6];
+      if (27 + nLen > file.size) throw new Error('Truncated CSIV2 header');
       const hdr = new Uint8Array(await file.slice(0, 27 + nLen).arrayBuffer());
       const nameBytes = hdr.slice(7, 7 + nLen);
-      const origName = new TextDecoder().decode(nameBytes);
+      const origName = sanitizeFilename(new TextDecoder().decode(nameBytes));
       const salt = hdr.slice(7 + nLen, 23 + nLen);
       const totalChunks = new DataView(hdr.buffer).getUint32(23 + nLen);
+      if (totalChunks < 1) throw new Error('Invalid chunk count');
       const key = await deriveBits(pw, salt, 256);
-      const sink = await openOutputSink(origName, dirHandle);
+      let sink = null;
+      const bufferAll = file.size <= 64 * 1024 * 1024;
+      const verifiedChunks = [];
       try {
         const caissa = await getCaissa();
         let pos = 27 + nLen, totalPt = 0;
         for (let i = 0; i < totalChunks; i++) {
+          if (pos + 52 > file.size) throw new Error('Truncated chunk header');
           const meta = new Uint8Array(await file.slice(pos, pos + 52).arrayBuffer());
-          if (meta.length !== 52) throw new Error('Truncated');
           const ctLen = new DataView(meta.buffer).getUint32(0);
           pos += 52;
+          if (pos + ctLen > file.size) throw new Error('Truncated chunk payload');
           const ct = new Uint8Array(await file.slice(pos, pos + ctLen).arrayBuffer());
-          if (ct.length !== ctLen) throw new Error('Truncated');
           pos += ctLen;
           const pt = caissa.sivDecrypt(key, meta.slice(4, 20), ct, meta.slice(20, 52), chunkAad(nameBytes, i, i === totalChunks - 1));
           if (!pt) throw new Error('Auth failed');
-          await sink.write(pt);
+          if (!bufferAll && i === 0) sink = await openOutputSink(origName, dirHandle);
+          if (bufferAll) verifiedChunks.push(pt);
+          else await sink.write(pt);
           totalPt += pt.length;
           setProgress(Math.round(((i + 1) / totalChunks) * 100));
         }
         if (pos !== file.size) throw new Error('Trailing bytes');
+        if (bufferAll) {
+          sink = await openOutputSink(origName, dirHandle);
+          for (const ch of verifiedChunks) await sink.write(ch);
+        }
         await sink.close();
         return { origName, bytes: totalPt, disk: sink.disk };
-      } catch (e) { await sink.abort().catch(() => {}); throw e; }
+      } catch (e) { for (const ch of verifiedChunks) ch.fill(0); verifiedChunks.length = 0; if (sink) await sink.abort().catch(() => {}); throw e; }
       finally { key.fill(0); }
     } else if (file.size >= 38 && MAGIC_AES2.every((v, i) => head[i] === v)) {
       const nLen = (head[4] << 8) | head[5];
+      if (38 + nLen > file.size) throw new Error('Truncated CVA2 header');
       const hdr = new Uint8Array(await file.slice(0, 38 + nLen).arrayBuffer());
       const nameBytes = hdr.slice(6, 6 + nLen);
-      const origName = new TextDecoder().decode(nameBytes);
+      const origName = sanitizeFilename(new TextDecoder().decode(nameBytes));
       const salt = hdr.slice(6 + nLen, 22 + nLen);
       const baseIv = hdr.slice(22 + nLen, 34 + nLen);
       const totalChunks = new DataView(hdr.buffer).getUint32(34 + nLen);
+      if (totalChunks < 1) throw new Error('Invalid chunk count');
       const key = await deriveAesKey(pw, salt);
-      const sink = await openOutputSink(origName, dirHandle);
+      let sink = null;
+      const bufferAll = file.size <= 64 * 1024 * 1024;
+      const verifiedChunks = [];
       try {
         let pos = 38 + nLen, totalPt = 0;
         for (let i = 0; i < totalChunks; i++) {
+          if (pos + 4 > file.size) throw new Error('Truncated chunk header');
           const ctLen = new DataView(await file.slice(pos, pos + 4).arrayBuffer()).getUint32(0);
           pos += 4;
+          if (pos + ctLen > file.size) throw new Error('Truncated chunk payload');
           const ct = new Uint8Array(await file.slice(pos, pos + ctLen).arrayBuffer());
           pos += ctLen;
           const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: chunkAad(nameBytes, i, i === totalChunks - 1) }, key, ct));
-          await sink.write(pt);
+          if (!bufferAll && i === 0) sink = await openOutputSink(origName, dirHandle);
+          if (bufferAll) verifiedChunks.push(pt);
+          else await sink.write(pt);
           totalPt += pt.length;
           setProgress(Math.round(((i + 1) / totalChunks) * 100));
         }
         if (pos !== file.size) throw new Error('Trailing bytes');
+        if (bufferAll) {
+          sink = await openOutputSink(origName, dirHandle);
+          for (const ch of verifiedChunks) await sink.write(ch);
+        }
         await sink.close();
         return { origName, bytes: totalPt, disk: sink.disk };
-      } catch (e) { await sink.abort().catch(() => {}); throw e; }
+      } catch (e) { for (const ch of verifiedChunks) ch.fill(0); verifiedChunks.length = 0; if (sink) await sink.abort().catch(() => {}); throw e; }
     } else if (file.size >= 34 && MAGIC_AES1.every((v, i) => head[i] === v)) {
       const raw = new Uint8Array(await file.arrayBuffer());
       const nLen = (raw[4] << 8) | raw[5];
+      if (34 + nLen > raw.length) throw new Error('Truncated CVA1 header');
       const nameBytes = raw.slice(6, 6 + nLen);
-      const origName = new TextDecoder().decode(nameBytes);
+      const origName = sanitizeFilename(new TextDecoder().decode(nameBytes));
       const key = await deriveAesKey(pw, raw.slice(6 + nLen, 22 + nLen));
       const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(22 + nLen, 34 + nLen), additionalData: nameBytes }, key, raw.slice(34 + nLen)));
       const sink = await openOutputSink(origName, dirHandle);
@@ -1033,14 +1105,19 @@
       const raw = new Uint8Array(await file.arrayBuffer());
       const caissa = await getCaissa();
       const nLen = (raw[5] << 8) | raw[6];
+      if (55 + nLen > raw.length) throw new Error('Truncated CSIV1 header');
       const nameBytes = raw.slice(7, 7 + nLen);
-      const origName = new TextDecoder().decode(nameBytes);
-      const key = caissa.hash(new TextEncoder().encode(pw), 32);
-      const pt = caissa.sivDecrypt(key, raw.slice(7 + nLen, 23 + nLen), raw.slice(55 + nLen), raw.slice(23 + nLen, 55 + nLen), nameBytes);
-      if (!pt) throw new Error('Auth failed');
-      const sink = await openOutputSink(origName, dirHandle);
-      await sink.write(pt); await sink.close();
-      return { origName, bytes: pt.length, disk: sink.disk };
+      const origName = sanitizeFilename(new TextDecoder().decode(nameBytes));
+      const pwBytes = new TextEncoder().encode(pw);
+      let key;
+      try { key = caissa.hash(pwBytes, 32); } finally { pwBytes.fill(0); }
+      try {
+        const pt = caissa.sivDecrypt(key, raw.slice(7 + nLen, 23 + nLen), raw.slice(55 + nLen), raw.slice(23 + nLen, 55 + nLen), nameBytes);
+        if (!pt) throw new Error('Auth failed');
+        const sink = await openOutputSink(origName, dirHandle);
+        await sink.write(pt); await sink.close();
+        return { origName, bytes: pt.length, disk: sink.disk };
+      } finally { key.fill(0); }
     } else {
       throw new Error('Unrecognized format');
     }
@@ -1096,6 +1173,7 @@
       const head = new Uint8Array(await f.slice(0, 7).arrayBuffer());
       const fp = (await sha256Hex(await f.slice(0, Math.min(f.size, 4096)).arrayBuffer())).slice(0, 16);
       const checkChunks = async (startPos, chunks, overhead) => {
+        if (chunks < 1) return false;
         let pos = startPos, ok = true;
         for (let i = 0; i < chunks; i++) {
           if (pos + overhead > f.size) { ok = false; break; }
@@ -1118,6 +1196,7 @@
         setStatus(inspectOut, `Format: CAISSA Container (CDEN1)\nOriginal File: [ENCRYPTED — Indistinguishable Padded Slots]\nSize: ${f.size} B | Header ID: ${fp}\nDecrypt in the Vault tab with your passphrase.`, 'ok');
       } else if (f.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
         const nLen = (head[5] << 8) | head[6];
+        if (39 + nLen > f.size) throw new Error('Truncated CHYB1 header');
         const hdr = new Uint8Array(await f.slice(0, 39 + nLen).arrayBuffer());
         const name = new TextDecoder().decode(hdr.slice(7, 7 + nLen));
         const chunks = new DataView(hdr.buffer).getUint32(35 + nLen);
@@ -1125,6 +1204,7 @@
         setStatus(inspectOut, `Format: CAISSA Hybrid Cascade (CHYB1)\nOriginal File: ${name}\nChunks: ${chunks} | Size: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT (all chunk bounds match exact size)' : 'DAMAGED / TRUNCATED (incomplete transfer or sync conflict)'}`, intact ? 'ok' : 'err');
       } else if (f.size >= 27 && MAGIC_SIV2.every((v, i) => head[i] === v)) {
         const nLen = (head[5] << 8) | head[6];
+        if (27 + nLen > f.size) throw new Error('Truncated CSIV2 header');
         const hdr = new Uint8Array(await f.slice(0, 27 + nLen).arrayBuffer());
         const name = new TextDecoder().decode(hdr.slice(7, 7 + nLen));
         const chunks = new DataView(hdr.buffer).getUint32(23 + nLen);
@@ -1132,6 +1212,7 @@
         setStatus(inspectOut, `Format: CAISSA-4096 Pure Stream (CSIV2)\nOriginal File: ${name}\nChunks: ${chunks} | Size: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT (all chunk bounds match exact size)' : 'DAMAGED / TRUNCATED (incomplete transfer or sync conflict)'}`, intact ? 'ok' : 'err');
       } else if (f.size >= 38 && MAGIC_AES2.every((v, i) => head[i] === v)) {
         const nLen = (head[4] << 8) | head[5];
+        if (38 + nLen > f.size) throw new Error('Truncated CVA2 header');
         const hdr = new Uint8Array(await f.slice(0, 38 + nLen).arrayBuffer());
         const name = new TextDecoder().decode(hdr.slice(6, 6 + nLen));
         const chunks = new DataView(hdr.buffer).getUint32(34 + nLen);
@@ -1139,10 +1220,12 @@
         setStatus(inspectOut, `Format: Legacy Vault Stream (CVA2)\nOriginal File: ${name}\nChunks: ${chunks} | Size: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT' : 'DAMAGED / TRUNCATED'}`, intact ? 'ok' : 'err');
       } else if (f.size >= 34 && MAGIC_AES1.every((v, i) => head[i] === v)) {
         const nLen = (head[4] << 8) | head[5];
+        if (34 + nLen > f.size) throw new Error('Truncated CVA1 header');
         const name = new TextDecoder().decode(await f.slice(6, 6 + nLen).arrayBuffer());
         setStatus(inspectOut, `Format: Legacy CVA1 | File: ${name} | Size: ${f.size} B | ID: ${fp}`, 'ok');
       } else if (f.size >= 55 && MAGIC_SIV1.every((v, i) => head[i] === v)) {
         const nLen = (head[5] << 8) | head[6];
+        if (55 + nLen > f.size) throw new Error('Truncated CSIV1 header');
         const name = new TextDecoder().decode(await f.slice(7, 7 + nLen).arrayBuffer());
         setStatus(inspectOut, `Format: Legacy CSIV1 | File: ${name} | Size: ${f.size} B | ID: ${fp}`, 'ok');
       } else {
@@ -1163,10 +1246,8 @@
   function gfMul(a, b) {
     let p = 0;
     for (let i = 0; i < 8; i++) {
-      if (b & 1) p ^= a;
-      const hi = a & 0x80;
-      a = (a << 1) & 0xff;
-      if (hi) a ^= 0x1b;
+      p ^= a & -(b & 1);
+      a = ((a << 1) & 0xff) ^ (0x1b & -(a >> 7));
       b >>= 1;
     }
     return p;
@@ -1356,14 +1437,17 @@
       const pskBytes = new TextEncoder().encode(pqPskStr.trim());
       ikm = new Uint8Array(sharedBytes.length + pskBytes.length);
       ikm.set(sharedBytes, 0); ikm.set(pskBytes, sharedBytes.length);
+      pskBytes.fill(0);
     }
-    const base = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
-    const info = pqPskStr ? 'CAISSA-CPUB2-PQHYBRID' : 'CAISSA-CPUB1-HYBRID';
-    const out64 = new Uint8Array(await crypto.subtle.deriveBits(
-      { name: 'HKDF', hash: 'SHA-256', salt: salt65, info: new TextEncoder().encode(info) }, base, 512
-    ));
-    if (ikm !== sharedBytes) ikm.fill(0);
-    return out64;
+    try {
+      const base = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+      const info = pqPskStr ? 'CAISSA-CPUB2-PQHYBRID' : 'CAISSA-CPUB1-HYBRID';
+      return new Uint8Array(await crypto.subtle.deriveBits(
+        { name: 'HKDF', hash: 'SHA-256', salt: salt65, info: new TextEncoder().encode(info) }, base, 512
+      ));
+    } finally {
+      if (ikm !== sharedBytes) ikm.fill(0);
+    }
   }
 
   document.getElementById('pkEncBtn').onclick = async () => {
@@ -1381,7 +1465,7 @@
       const raw64 = await hkdfHybridKeys(shared, ephPubRaw, pqPsk);
       shared.fill(0);
       const kC = raw64.slice(0, 32);
-      const kA = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['encrypt']);
+      const kA = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['encrypt']);
       raw64.fill(0);
       try {
         const caissa = await getCaissa();
@@ -1416,21 +1500,27 @@
       const ephPubRaw = raw.slice(5, 70);
       const iv = raw.slice(70, 82);
       const outer = raw.slice(82);
-      const myPriv = await crypto.subtle.importKey('pkcs8', fromB64u(secStr.slice(11)), { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+      const secBytes = fromB64u(secStr.slice(11));
+      let myPriv;
+      try {
+        myPriv = await crypto.subtle.importKey('pkcs8', secBytes, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+      } finally { secBytes.fill(0); }
       const ephPub = await crypto.subtle.importKey('raw', ephPubRaw, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
       const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: ephPub }, myPriv, 256));
       const raw64 = await hkdfHybridKeys(shared, ephPubRaw, pqPsk);
       shared.fill(0);
       const kC = raw64.slice(0, 32);
-      const kA = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['decrypt']);
+      const kA = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['decrypt']);
       raw64.fill(0);
       try {
         const caissa = await getCaissa();
         const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: ephPubRaw }, kA, outer));
+        if (inner.length < 48) throw new Error('Truncated inner payload');
         const pt = caissa.sivDecrypt(kC, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), ephPubRaw);
-        if (!pt) throw new Error('Inner SIV tag failed');
+        if (!pt || pt.length < 2) throw new Error('Inner SIV tag failed');
         const nLen = (pt[0] << 8) | pt[1];
-        const origName = new TextDecoder().decode(pt.slice(2, 2 + nLen));
+        if (2 + nLen > pt.length) throw new Error('Truncated filename');
+        const origName = sanitizeFilename(new TextDecoder().decode(pt.slice(2, 2 + nLen)));
         const data = pt.slice(2 + nLen);
         saveBlob([data], origName);
         setStatus(pkOut, `Verified & decrypted "${origName}" (${fmtSize(data.length)}) using your Private Key${isPq ? ' + PQ-PSK' : ''}!`, 'ok');
@@ -1439,7 +1529,6 @@
   };
 
   // --- TAB 3: PLAUSIBLE DENIABILITY / DECOY CONTAINER (CDEN1) ---
-  let decoyFile = null, secretFile = null;
   const decoyOut = document.getElementById('decoyOut');
   document.getElementById('decoyPickBtn').onclick = () => document.getElementById('decoyFileInput').click();
   document.getElementById('secretPickBtn').onclick = () => document.getElementById('secretFileInput').click();
@@ -1476,7 +1565,7 @@
         const iv = crypto.getRandomValues(new Uint8Array(12));
         const raw64 = await deriveBits(pw, salt, 512);
         const kC = raw64.slice(0, 32);
-        const kA = await crypto.subtle.importKey('raw', raw64.slice(32, 64), 'AES-GCM', false, ['encrypt']);
+        const kA = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['encrypt']);
         raw64.fill(0);
         try {
           const enc = caissa.sivEncrypt(kC, crypto.getRandomValues(new Uint8Array(16)), pt, salt);
@@ -1506,6 +1595,7 @@
 
   document.getElementById('capsuleBtn').onclick = async () => {
     if (!selectedFiles.length) { setStatus(log, 'Select a file first to export a Self-Decrypting Capsule.', 'err'); return; }
+    if (keyfileHash) { setStatus(log, 'Clear 2FA Keyfile before exporting an Offline Capsule (standalone capsules use passphrase-only PBKDF2-600k).', 'err'); return; }
     const pw = passEl.value;
     if (pw.length < 8) { setStatus(log, 'Enter a passphrase (min 8 chars) before creating a Capsule.', 'err'); return; }
     const f = selectedFiles[0];

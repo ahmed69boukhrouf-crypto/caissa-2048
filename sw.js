@@ -1,4 +1,4 @@
-const CACHE = 'caissa-vault-v18';
+const CACHE = 'caissa-vault-v19';
 const ASSETS = [
   './vault.html',
   './manifest.json',
@@ -21,7 +21,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   e.respondWith(
     fetch(e.request).then((res) => {
-      if (res && res.status === 200 && e.request.method === 'GET') {
+      if (res && res.status === 200 && e.request.method === 'GET' && new URL(e.request.url).origin === self.location.origin) {
         const clone = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, clone)).catch(() => {});
       }
