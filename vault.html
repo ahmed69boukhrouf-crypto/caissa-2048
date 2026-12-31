@@ -304,11 +304,11 @@
       Create a locally signed file-integrity receipt (ephemeral browser <strong>ECDSA P-256</strong> key + dual <strong>CAISSA-4096 &amp; SHA-256</strong> digest + local device clock) for self-verification. For legally binding timestamps, anchor the hash via RFC 3161 or OpenTimestamps.
     </p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-      <button type="button" class="btn btn-primary btn-sm" id="signProofBtn">Sign File Proof-of-Origin (.json)</button>
-      <button type="button" class="btn btn-secondary btn-sm" id="verifyProofBtn">Verify Proof Certificate</button>
+      <button type="button" class="btn btn-primary btn-sm" id="signProofBtn">Sign Local Integrity Receipt (.json)</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="verifyProofBtn">Verify Integrity Receipt</button>
       <input type="file" id="proofCertInput" accept=".json" hidden>
     </div>
-    <div class="notice" id="proofOut">Select a file in the Vault tab to sign its Proof-of-Origin, or click Verify Proof Certificate to audit a .json receipt.</div>
+    <div class="notice" id="proofOut">Select a file in the Vault tab to sign a local integrity receipt, or click Verify Integrity Receipt to audit a .json receipt.</div>
   </section>
 
   <footer class="foot">
@@ -367,7 +367,8 @@
   const MAGIC_PUB2 = new Uint8Array([0x43, 0x50, 0x55, 0x42, 0x32]); // "CPUB2" (ECDH P-256 + PQ-PSK Hybrid)
   const MAGIC_PUB1 = new Uint8Array([0x43, 0x50, 0x55, 0x42, 0x31]); // "CPUB1" (ECDH P-256 + Hybrid)
   const MAGIC_DEN1 = new Uint8Array([0x43, 0x44, 0x45, 0x4E, 0x31]); // "CDEN1" (Plausible Deniability)
-  const MAGIC_SIV2 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x32]); // "CSIV2"
+  const MAGIC_SIV3 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x33]); // "CSIV3" (single-shot salted PBKDF2-600k from index.html)
+  const MAGIC_SIV2 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x32]); // "CSIV2" (chunked)
   const MAGIC_SIV1 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x31]); // "CSIV1"
   const MAGIC_AES2 = new Uint8Array([0x43, 0x56, 0x41, 0x32]);       // "CVA2"
   const MAGIC_AES1 = new Uint8Array([0x43, 0x56, 0x41, 0x31]);       // "CVA1"
@@ -942,6 +943,25 @@
         return { origName, bytes: totalPt, disk: sink.disk };
       } catch (e) { await sink.abort().catch(() => {}); throw e; }
       finally { keyCaissa.fill(0); }
+    } else if (file.size >= 71 && MAGIC_SIV3.every((v, i) => head[i] === v)) {
+      const raw = new Uint8Array(await file.arrayBuffer());
+      const salt = raw.slice(5, 21);
+      const nLen = (raw[21] << 8) | raw[22];
+      if (71 + nLen > raw.length) throw new Error('Truncated CSIV3 header');
+      const nameBytes = raw.slice(23, 23 + nLen);
+      const origName = new TextDecoder().decode(nameBytes);
+      const syn = raw.slice(23 + nLen, 39 + nLen);
+      const tag = raw.slice(39 + nLen, 71 + nLen);
+      const ct = raw.slice(71 + nLen);
+      const key = await deriveBits(pw, salt, 256);
+      try {
+        const caissa = await getCaissa();
+        const pt = caissa.sivDecrypt(key, syn, ct, tag, nameBytes);
+        if (!pt) throw new Error('Auth failed');
+        const sink = await openOutputSink(origName, dirHandle);
+        await sink.write(pt); await sink.close();
+        return { origName, bytes: pt.length, disk: sink.disk };
+      } finally { key.fill(0); }
     } else if (file.size >= 27 && MAGIC_SIV2.every((v, i) => head[i] === v)) {
       const nLen = (head[5] << 8) | head[6];
       const hdr = new Uint8Array(await file.slice(0, 27 + nLen).arrayBuffer());
@@ -1492,11 +1512,11 @@
     if (f.size > 24 * 1024 * 1024) { setStatus(log, 'Self-Decrypting HTML Capsule supports files up to 24 MB. Use Encrypt File for multi-GB files.', 'err'); return; }
     try {
       const t0 = performance.now();
-      setStatus(log, `Building zero-app Self-Decrypting Capsule for "${f.name}" (16 MB RAM-Hard KDF)...`);
+      setStatus(log, `Building zero-app Self-Decrypting Capsule for "${f.name}" (PBKDF2-SHA256 600k + AES-256-GCM)...`);
       setProgress(20);
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const iv = crypto.getRandomValues(new Uint8Array(12));
-      const keyBits = await deriveMemHardBits(pw, salt, 256);
+      const keyBits = await deriveBits(pw, salt, 256);
       const aesKey = await crypto.subtle.importKey('raw', keyBits, 'AES-GCM', false, ['encrypt']);
       keyBits.fill(0);
       const nb = new TextEncoder().encode(f.name);
@@ -1506,8 +1526,8 @@
       pt.set(nb, 2); pt.set(fb, 2 + nb.length);
       const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: salt }, aesKey, pt));
       setProgress(85);
-      const payload = JSON.stringify({ v: 1, s: u8ToB64(salt), i: u8ToB64(iv), c: u8ToB64(ct) });
-      const capsuleHtml = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CAISSA Offline Capsule</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#090b10;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;padding:16px}.c{width:100%;max-width:440px;background:#10141f;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:24px;box-shadow:0 24px 60px rgba(0,0,0,.5)}h1{margin:0 0 6px;font-size:18px}p{margin:0 0 16px;font-size:12.5px;color:#8b95a7;line-height:1.5}input{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#090b10;color:#fff;font-size:14px;margin-bottom:10px}button{width:100%;padding:12px;border-radius:10px;border:none;background:#f8fafc;color:#090b10;font-weight:700;font-size:13.5px;cursor:pointer}#m{margin-top:12px;font-size:12px;color:#94a3b8;min-height:18px}.f{margin-top:16px;font-size:11px;color:#64748b;text-align:center}.f a{color:#38bdf8;text-decoration:none}</style></head><body><div class="c"><h1>CAISSA Self-Decrypting Capsule</h1><p>100% offline, zero-server encrypted file (16 MB RAM-Hard KDF + AES-256-GCM). Enter the passphrase to unlock and download.</p><input type="password" id="p" placeholder="Enter passphrase..."><button id="b">Unlock &amp; Save File</button><div id="m">Ready. Works completely offline.</div><div class="f">Protected by <a href="https://ahmed69boukhrouf-crypto.github.io/caissa-2048/vault.html" target="_blank">CAISSA Vault</a> &bull; Zero Uploads</div></div><script>const D=${payload};const fd=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));document.getElementById('b').onclick=async()=>{const m=document.getElementById('m'),pw=document.getElementById('p').value;if(!pw){m.textContent='Enter passphrase first.';return}try{m.textContent='Deriving 16 MB RAM-hard key & verifying...';const salt=fd(D.s),iv=fd(D.i),ct=fd(D.c);const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);const seed=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,512));const W=4194304,mem=new Uint32Array(W),dv=new DataView(seed.buffer);let s0=dv.getUint32(0),s1=dv.getUint32(4),s2=dv.getUint32(8),s3=dv.getUint32(12);for(let i=0;i<W;i++){s0=(s0+s1+i)>>>0;s1=(((s1<<13)|(s1>>>19))^s0)>>>0;s2=(s2^(s0+0x9e3779b9))>>>0;s3=(((s3<<7)|(s3>>>25))+s2)>>>0;mem[i]=(s0^s3)>>>0}let acc=s1^s2;for(let i=0;i<W;i+=4){const idx=(acc^mem[i])&(W-1);acc=(acc+mem[idx]+mem[(i+1)&(W-1)])>>>0;acc=((acc<<11)|(acc>>>21))>>>0;mem[idx]=(mem[idx]^acc)>>>0}const tail=new Uint8Array(64),tdv=new DataView(tail.buffer);for(let j=0;j<16;j++)tdv.setUint32(j*4,mem[(acc+j*257)&(W-1)]^dv.getUint32((j*4)&60));mem.fill(0);seed.fill(0);const hb=await crypto.subtle.importKey('raw',tail,'HKDF',false,['deriveBits']);const kb=new Uint8Array(await crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt,info:new TextEncoder().encode('CAISSA-CHYB3-MEMHARD16M')},hb,256));const ak=await crypto.subtle.importKey('raw',kb,'AES-GCM',false,['decrypt']);kb.fill(0);const pt=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:salt},ak,ct));const nl=(pt[0]<<8)|pt[1],name=new TextDecoder().decode(pt.slice(2,2+nl)),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([pt.slice(2+nl)]));a.download=name;a.click();m.style.color='#34d399';m.textContent='Unlocked & downloaded: '+name;}catch{m.style.color='#f87171';m.textContent='Authentication failed: wrong passphrase or tampered capsule.';}};<\/script></body></html>`;
+      const payload = JSON.stringify({ v: 2, s: u8ToB64(salt), i: u8ToB64(iv), c: u8ToB64(ct) });
+      const capsuleHtml = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CAISSA Offline Capsule</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#090b10;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;padding:16px}.c{width:100%;max-width:440px;background:#10141f;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:24px;box-shadow:0 24px 60px rgba(0,0,0,.5)}h1{margin:0 0 6px;font-size:18px}p{margin:0 0 16px;font-size:12.5px;color:#8b95a7;line-height:1.5}input{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#090b10;color:#fff;font-size:14px;margin-bottom:10px}button{width:100%;padding:12px;border-radius:10px;border:none;background:#f8fafc;color:#090b10;font-weight:700;font-size:13.5px;cursor:pointer}#m{margin-top:12px;font-size:12px;color:#94a3b8;min-height:18px}.f{margin-top:16px;font-size:11px;color:#64748b;text-align:center}.f a{color:#38bdf8;text-decoration:none}</style></head><body><div class="c"><h1>CAISSA Self-Decrypting Capsule</h1><p>100% offline, zero-server encrypted file (PBKDF2-SHA256 600k + AES-256-GCM). Enter the passphrase to unlock and download.</p><input type="password" id="p" placeholder="Enter passphrase..."><button id="b">Unlock &amp; Save File</button><div id="m">Ready. Works completely offline.</div><div class="f">Protected by <a href="https://ahmed69boukhrouf-crypto.github.io/caissa-2048/vault.html" target="_blank">CAISSA Vault</a> &bull; Zero Uploads</div></div><script>const D=${payload};const fd=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));document.getElementById('b').onclick=async()=>{const m=document.getElementById('m'),pw=document.getElementById('p').value;if(!pw){m.textContent='Enter passphrase first.';return}try{m.textContent='Deriving key (PBKDF2-600k) & verifying...';const salt=fd(D.s),iv=fd(D.i),ct=fd(D.c);const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);const ak=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);const pt=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:salt},ak,ct));const nl=(pt[0]<<8)|pt[1],name=new TextDecoder().decode(pt.slice(2,2+nl)),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([pt.slice(2+nl)]));a.download=name;a.click();m.style.color='#34d399';m.textContent='Unlocked & downloaded: '+name;}catch{m.style.color='#f87171';m.textContent='Authentication failed: wrong passphrase or tampered capsule.';}};<\/script></body></html>`;
       const outName = stealthEl.checked ? `caissa_capsule_${toHex(crypto.getRandomValues(new Uint8Array(5)))}.html` : `${f.name}_caissa_capsule.html`;
       saveBlob([new TextEncoder().encode(capsuleHtml)], outName);
       setProgress(100);

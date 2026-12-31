@@ -645,8 +645,8 @@ length= 64 gigabytes (2^36 bytes), time= 887s
   import { loadCaissa4096Wasm } from './caissa4096_wasm.mjs';
   const out = document.getElementById('sivOut');
   const toHex = (u8) => Array.from(u8, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-  const MAGIC_V1 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x31]); // "CSIV1" (legacy)
-  const MAGIC_V2 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x32]); // "CSIV2" (salted PBKDF2-600k)
+  const MAGIC_V1 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x31]); // "CSIV1" (legacy unsalted)
+  const MAGIC_V3 = new Uint8Array([0x43, 0x53, 0x49, 0x56, 0x33]); // "CSIV3" (single-shot salted PBKDF2-600k; avoids CSIV2 chunked collision)
   let caissaPromise = null;
   const getCaissa = () => (caissaPromise ||= loadCaissa4096Wasm('./caissa4096_siv.wasm'));
 
@@ -709,9 +709,9 @@ length= 64 gigabytes (2^36 bytes), time= 887s
       const enc = caissa.sivEncrypt(key, nonce, pt, aad);
       key.fill(0);
       const nameBytes = aad;
-      // Format CSIV2: MAGIC(5) | salt(16) | nameLen(2 BE) | name | synNonce(16) | tag(32) | ciphertext
+      // Format CSIV3: MAGIC(5) | salt(16) | nameLen(2 BE) | name | synNonce(16) | tag(32) | ciphertext
       const blob = new Uint8Array(5 + 16 + 2 + nameBytes.length + 16 + 32 + enc.ciphertext.length);
-      blob.set(MAGIC_V2, 0);
+      blob.set(MAGIC_V3, 0);
       blob.set(salt, 5);
       blob[21] = (nameBytes.length >> 8) & 255;
       blob[22] = nameBytes.length & 255;
@@ -733,13 +733,13 @@ length= 64 gigabytes (2^36 bytes), time= 887s
     try {
       const caissa = await getCaissa();
       const raw = new Uint8Array(await f.arrayBuffer());
-      const isV2 = raw.length >= 71 && MAGIC_V2.every((v, i) => raw[i] === v);
-      const isV1 = !isV2 && raw.length >= 55 && MAGIC_V1.every((v, i) => raw[i] === v);
-      if (!isV2 && !isV1) {
-        out.textContent = '[REJECTED] Not a valid CSIV1/CSIV2 file.'; return;
+      const isV3 = raw.length >= 71 && MAGIC_V3.every((v, i) => raw[i] === v);
+      const isV1 = !isV3 && raw.length >= 55 && MAGIC_V1.every((v, i) => raw[i] === v);
+      if (!isV3 && !isV1) {
+        out.textContent = '[REJECTED] Not a valid CSIV1/CSIV3 file.'; return;
       }
       let origName, nameBytes, syn, tag, ct, key;
-      if (isV2) {
+      if (isV3) {
         const salt = raw.slice(5, 21);
         const nLen = (raw[21] << 8) | raw[22];
         nameBytes = raw.slice(23, 23 + nLen);
