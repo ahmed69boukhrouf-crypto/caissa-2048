@@ -13,6 +13,7 @@ export async function loadCaissa4096Wasm(wasmBytesOrUrl) {
     bytes = await fs.readFile(wasmBytesOrUrl);
   } else {
     const res = await fetch(wasmBytesOrUrl);
+    if (!res.ok) throw new Error(`Failed to fetch WASM (${res.status})`);
     bytes = await res.arrayBuffer();
   }
 
@@ -33,8 +34,15 @@ export async function loadCaissa4096Wasm(wasmBytesOrUrl) {
     let off = heapBase;
     const ptrs = [];
     for (const sz of sizes) {
+      if (!Number.isInteger(sz) || sz < 0) {
+        throw new RangeError(`Invalid WASM allocation size: ${sz}`);
+      }
       ptrs.push(off);
-      off = (off + sz + 15) & ~15;
+      const next = off + sz + 15;
+      if (next > 0x7fffffff) {
+        throw new RangeError("WASM linear memory allocation overflow");
+      }
+      off = next & ~15;
     }
     ensureCapacity(off);
     return { ptrs, end: off };
@@ -45,6 +53,9 @@ export async function loadCaissa4096Wasm(wasmBytesOrUrl) {
   }
 
   function hash(data, outLen = 32) {
+    if (!Number.isInteger(outLen) || outLen <= 0) {
+      throw new RangeError("CAISSA-4096 hash requires a positive integer outLen");
+    }
     const input = data instanceof Uint8Array ? data : new Uint8Array(data);
     const { ptrs: [pIn, pOut], end } = allocLayout([input.length, outLen]);
     try {

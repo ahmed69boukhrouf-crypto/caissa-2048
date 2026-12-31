@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none';">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CAISSA-2048 &amp; 4096 — Toroidal ARX-Chi Crypto Suite &amp; Live WASM SIV</title>
 <style>
@@ -248,8 +249,8 @@
       </p>
       <div class="actions">
         <a class="btn btn-primary" href="./vault.html">Launch CAISSA Vault (Free)</a>
-        <a class="btn btn-secondary" href="https://doi.org/10.5281/zenodo.25724626" target="_blank" rel="noopener">Whitepaper v2 (DOI)</a>
-        <a class="btn btn-secondary" href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk" target="_blank" rel="noopener">SDK (GitHub)</a>
+        <a class="btn btn-secondary" href="https://doi.org/10.5281/zenodo.25724626" target="_blank" rel="noopener noreferrer">Whitepaper v2 (DOI)</a>
+        <a class="btn btn-secondary" href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk" target="_blank" rel="noopener noreferrer">SDK (GitHub)</a>
         <a class="btn btn-secondary" href="#verification">1 TB Audit &amp; OpenSSF</a>
       </div>
     </div>
@@ -296,8 +297,8 @@
         <div style="font-family:var(--mono);font-size:0.75rem;color:var(--muted);background:#080b12;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:14px;">npm / crates.io / C99 &rarr; 19 KB WASM &rarr; AVX2 / NEON</div>
         <p style="margin-bottom:16px;line-height:1.6;">Drop-in C99 headers, Rust crate (<code>caissa-2048</code>), and npm package with <code>AVX-512</code>, <code>AVX2</code>, <code>ARM64 NEON</code>, and freestanding <code>wasm32</code> verified bit-for-bit identical. Includes compiler-barrier CT, zero-escape in-WASM KDF, OSS-Fuzz harness, and commercial licensing.</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <a class="btn btn-secondary" href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk" target="_blank" rel="noopener">Explore SDK (GitHub)</a>
-          <a class="btn btn-secondary" href="https://ko-fi.com/caissacrypto/shop" target="_blank" rel="noopener">Commercial License</a>
+          <a class="btn btn-secondary" href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk" target="_blank" rel="noopener noreferrer">Explore SDK (GitHub)</a>
+          <a class="btn btn-secondary" href="https://ko-fi.com/caissacrypto/shop" target="_blank" rel="noopener noreferrer">Commercial License</a>
         </div>
       </div>
     </div>
@@ -428,7 +429,7 @@ length= 1 terabyte (2^40 bytes), time= 4051s
         <button id="sbKatBtn" class="btn btn-secondary" type="button" style="cursor:pointer">Verify Zenodo KATs</button>
       </div>
       <div id="sbOut" style="background:#080b12;border:1px solid var(--border);border-radius:8px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;color:var(--emerald);word-break:break-all;white-space:pre-wrap">Click "Verify Zenodo KATs", "1-Bit Avalanche Test", or type any string above to run CAISSA-2048 Pure v2.1 live in your browser.</div>
-      <div style="font-family:var(--mono);font-size:11.5px;color:var(--muted)">Public CI logs (Z3 SMT, Valgrind CT, OSS-Fuzz, OpenSSL Bench): <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/actions" target="_blank" rel="noopener" style="color:var(--cyan)">github.com/ahmed69boukhrouf-crypto/caissa-sdk/actions</a></div>
+      <div style="font-family:var(--mono);font-size:11.5px;color:var(--muted)">Public CI logs (Z3 SMT, Valgrind CT, OSS-Fuzz, OpenSSL Bench): <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/actions" target="_blank" rel="noopener noreferrer" style="color:var(--cyan)">github.com/ahmed69boukhrouf-crypto/caissa-sdk/actions</a></div>
     </div>
   </section>
 
@@ -443,7 +444,7 @@ length= 1 terabyte (2^40 bytes), time= 4051s
         <a class="btn btn-primary" href="mailto:ahmed69boukhrouf@gmail.com?subject=CAISSA-2048%20Pure%20%E2%80%94%20IP%20Acquisition%20%2F%20NDA">Request NDA &amp; Whitepaper</a>
         <a class="btn btn-secondary" href="mailto:ahmed69boukhrouf@gmail.com?subject=CAISSA-2048%20Pure%20%E2%80%94%20Cryptanalysis%20Challenge">Submit Challenge Finding</a>
       </div>
-      <div class="email-line">OFFICIAL WHITEPAPER DOI &mdash; <a href="https://doi.org/10.5281/zenodo.25724626" target="_blank" rel="noopener" style="color:var(--cyan)"><strong>10.5281/zenodo.25724626</strong></a> &nbsp;&bull;&nbsp; DIRECT CONTACT &mdash; <strong>ahmed69boukhrouf@gmail.com</strong></div>
+      <div class="email-line">OFFICIAL WHITEPAPER DOI &mdash; <a href="https://doi.org/10.5281/zenodo.25724626" target="_blank" rel="noopener noreferrer" style="color:var(--cyan)"><strong>10.5281/zenodo.25724626</strong></a> &nbsp;&bull;&nbsp; DIRECT CONTACT &mdash; <strong>ahmed69boukhrouf@gmail.com</strong></div>
     </div>
   </section>
 
@@ -593,7 +594,7 @@ length= 1 terabyte (2^40 bytes), time= 4051s
   };
 </script>
 
-<section id="wasm-siv-vault" style="max-width:1040px;margin:48px auto;padding:28px;border:1px solid #1e293b;border-radius:16px;background:rgba(15,23,42,0.88);color:#e2e8f0;font-family:Inter,system-ui,sans-serif;"><div style="margin:0 0 14px;padding:10px 14px;border-radius:10px;background:rgba(217,119,6,0.12);border:1px solid #d97706;color:#fde68a;font-size:12.5px;line-height:1.5;"><strong>&#9888; EXPERIMENTAL RESEARCH CIPHER &mdash; DO NOT USE FOR REAL PRODUCTION DATA:</strong> Not yet independently cryptanalyzed. For production security today, use <strong>AES-GCM / AES-GCM-SIV</strong>, <strong>ChaCha20-Poly1305</strong>, <strong>SHA-3</strong>, or <strong>BLAKE3</strong>. <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/blob/main/DESIGN_RATIONALE.md" target="_blank" style="color:#38bdf8;">Read Design Rationale &amp; Attack Notes &rarr;</a></div>
+<section id="wasm-siv-vault" style="max-width:1040px;margin:48px auto;padding:28px;border:1px solid #1e293b;border-radius:16px;background:rgba(15,23,42,0.88);color:#e2e8f0;font-family:Inter,system-ui,sans-serif;"><div style="margin:0 0 14px;padding:10px 14px;border-radius:10px;background:rgba(217,119,6,0.12);border:1px solid #d97706;color:#fde68a;font-size:12.5px;line-height:1.5;"><strong>&#9888; EXPERIMENTAL RESEARCH CIPHER &mdash; DO NOT USE FOR REAL PRODUCTION DATA:</strong> Not yet independently cryptanalyzed. For production security today, use <strong>AES-GCM / AES-GCM-SIV</strong>, <strong>ChaCha20-Poly1305</strong>, <strong>SHA-3</strong>, or <strong>BLAKE3</strong>. <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/blob/main/DESIGN_RATIONALE.md" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;">Read Design Rationale &amp; Attack Notes &rarr;</a></div>
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
     <div>
       <div style="font-size:12px;letter-spacing:1.6px;color:#38bdf8;font-weight:700;text-transform:uppercase;">Zero-Upload Browser E2EE &bull; Real WebAssembly</div>
@@ -625,14 +626,14 @@ length= 1 terabyte (2^40 bytes), time= 4051s
   <pre id="sivOut" style="margin:0;padding:14px;border-radius:10px;background:#020617;border:1px solid #1e293b;color:#a7f3d0;font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;min-height:88px;">Ready. Click "Simulate Nonce-Reuse Disaster" or select a file above (100% local WASM).</pre>
 
   <div style="margin-top:12px;font-size:12px;color:#64748b;">
-    Verified publicly: <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/actions/runs/52349042006" target="_blank" style="color:#38bdf8;">2.47&times; faster than OpenSSL AES-256-GCM-SIV w/o AES-NI (run 52349042006)</a> &bull;
-    <a href="https://doi.org/10.5281/zenodo.25724626" target="_blank" style="color:#38bdf8;">Zenodo v2 DOI</a> &bull;
-    <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/blob/main/DATA_ROOM.md" target="_blank" style="color:#38bdf8;">Enterprise Data Room</a> &bull;
-    <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/blob/main/PRICING.md" target="_blank" style="color:#38bdf8;">Commercial License ($99+)</a>
+    Verified publicly: <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/actions/runs/52349042006" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;">2.47&times; faster than OpenSSL AES-256-GCM-SIV w/o AES-NI (run 52349042006)</a> &bull;
+    <a href="https://doi.org/10.5281/zenodo.25724626" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;">Zenodo v2 DOI</a> &bull;
+    <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/blob/main/DATA_ROOM.md" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;">Enterprise Data Room</a> &bull;
+    <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk/blob/main/PRICING.md" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;">Commercial License ($99+)</a>
   </div>
 </section>
 
-<section id="pricing" style="max-width:1040px;margin:0 auto 48px;padding:24px 28px;border:1px solid #1e293b;border-radius:16px;background:rgba(15,23,42,0.75);color:#e2e8f0;font-family:Inter,system-ui,sans-serif;"><div style="margin:0 0 14px;padding:10px 14px;border-radius:10px;background:#020617;border:1px solid #334155;font-family:Consolas,monospace;font-size:12.5px;color:#e2e8f0;display:flex;flex-wrap:wrap;gap:14px;align-items:center;"><span><strong style="color:#f87171;">npm:</strong> <code>npm install caissa-2048</code></span><span><strong style="color:#fb923c;">Rust:</strong> <code>cargo install caissa-2048</code></span><a href="https://www.npmjs.com/package/caissa-2048" target="_blank" style="color:#38bdf8;">npmjs.com</a><a href="https://crates.io/crates/caissa-2048" target="_blank" style="color:#38bdf8;">crates.io</a></div>
+<section id="pricing" style="max-width:1040px;margin:0 auto 48px;padding:24px 28px;border:1px solid #1e293b;border-radius:16px;background:rgba(15,23,42,0.75);color:#e2e8f0;font-family:Inter,system-ui,sans-serif;"><div style="margin:0 0 14px;padding:10px 14px;border-radius:10px;background:#020617;border:1px solid #334155;font-family:Consolas,monospace;font-size:12.5px;color:#e2e8f0;display:flex;flex-wrap:wrap;gap:14px;align-items:center;"><span><strong style="color:#f87171;">npm:</strong> <code>npm install caissa-2048</code></span><span><strong style="color:#fb923c;">Rust:</strong> <code>cargo install caissa-2048</code></span><a href="https://www.npmjs.com/package/caissa-2048" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;">npmjs.com</a><a href="https://crates.io/crates/caissa-2048" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;">crates.io</a></div>
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
     <h3 style="margin:0;font-size:19px;color:#f8fafc;">Dual-Licensed: Open Research (AGPLv3) / Commercial</h3>
     <a href="mailto:ahmed69boukhrouf@gmail.com?subject=CAISSA%20Commercial%20License%20Inquiry" style="padding:8px 16px;border-radius:8px;background:#22c55e;color:#052e16;font-weight:700;font-size:13px;text-decoration:none;">Request Commercial License &rarr;</a>
@@ -738,7 +739,7 @@ length= 1 terabyte (2^40 bytes), time= 4051s
       let enc;
       try {
         enc = caissa.sivEncrypt(key, nonce, pt, aad);
-      } finally { key.fill(0); }
+      } finally { key.fill(0); pt.fill(0); }
       const nameBytes = aad;
       // Format CSIV3: MAGIC(5) | salt(16) | nameLen(2 BE) | name | synNonce(16) | tag(32) | ciphertext
       const blob = new Uint8Array(5 + 16 + 2 + nameBytes.length + 16 + 32 + enc.ciphertext.length);

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none';">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CAISSA Vault — Zero-Knowledge Offline Encryption</title>
 <link rel="manifest" href="./manifest.json">
@@ -285,7 +286,7 @@
   <section class="panel" id="tab-audit">
     <div class="section-label">Cryptographic Verification &amp; Transparency</div>
     <div class="kv-list">
-      <div class="kv"><span>Hybrid Format (CHYB1)</span><strong>PBKDF2-600k &rarr; CAISSA-4096 SIV + AES-256-GCM (2 keys)</strong></div>
+      <div class="kv"><span>Hybrid Format (CHYB2 / CHYB1)</span><strong>PBKDF2-600k &rarr; CAISSA-4096 SIV + AES-256-GCM (2 keys)</strong></div>
       <div class="kv"><span>Pure Format (CSIV2)</span><strong>PBKDF2-600k &rarr; 19 KB Zero-Import WASM SIV (4 MB chunks)</strong></div>
       <div class="kv"><span>Pinned WASM SHA-256</span><code>d75e4e9e300117ce67c8b08ef8fa7a6f046c8d87d484fed5f24e05f7ef58751a</code></div>
       <div class="kv"><span>WASM Runtime Check</span><strong id="wasmBadge">Pending live check</strong></div>
@@ -313,9 +314,9 @@
 
   <footer class="foot">
     CAISSA Cryptography Suite &bull;
-    <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk" target="_blank">Open-Source SDK</a> &bull;
-    <a href="https://doi.org/10.5281/zenodo.25724626" target="_blank">Zenodo v2 DOI</a> &bull;
-    <a href="https://ko-fi.com/caissacrypto/shop" target="_blank">Commercial License</a>
+    <a href="https://github.com/ahmed69boukhrouf-crypto/caissa-sdk" target="_blank" rel="noopener noreferrer">Open-Source SDK</a> &bull;
+    <a href="https://doi.org/10.5281/zenodo.25724626" target="_blank" rel="noopener noreferrer">Zenodo v2 DOI</a> &bull;
+    <a href="https://ko-fi.com/caissacrypto/shop" target="_blank" rel="noopener noreferrer">Commercial License</a>
   </footer>
 </div>
 
@@ -407,18 +408,29 @@
     updateMeter();
     document.getElementById('shareA').value = '';
     document.getElementById('shareB').value = '';
-    document.getElementById('shamirOut').textContent = 'Enter a passphrase in the Vault tab to split it, or paste 2 shares above to recover.';
+    setStatus(document.getElementById('shamirOut'), 'Enter a passphrase in the Vault tab to split it, or paste 2 shares above to recover.');
+    document.getElementById('pkPubInput').value = '';
     const pkSec = document.getElementById('pkSecInput');
     pkSec.value = '';
     pkSec.type = 'password';
     document.getElementById('pkToggleSec').textContent = 'Show';
-    document.getElementById('pkPskInput').value = '';
+    const pkPsk = document.getElementById('pkPskInput');
+    pkPsk.value = '';
+    pkPsk.type = 'password';
     document.getElementById('decoyPass').value = '';
     document.getElementById('secretPass').value = '';
     decoyFile = null;
     secretFile = null;
     document.getElementById('decoyPickBtn').textContent = '1. Pick Decoy File';
     document.getElementById('secretPickBtn').textContent = '2. Pick Hidden File';
+    document.querySelectorAll('input[type="file"]').forEach((el) => { el.value = ''; });
+    setStatus(document.getElementById('pkOut'), 'Select a file in the Vault tab, then paste a recipient CAISSA-PUB key to encrypt, or paste your CAISSA-SEC key to decrypt a received .caissa file.');
+    setStatus(document.getElementById('decoyOut'), 'Pick both a harmless decoy file and your hidden file, set two different passphrases, then decrypt normally in the Vault tab with either passphrase.');
+    setStatus(document.getElementById('auditOut'), 'Click above to verify the pinned WASM SHA-256 digest or inspect any .caissa / .csiv / .cvault container without decrypting.');
+    const inspEl = document.getElementById('inspectOut');
+    inspEl.textContent = '';
+    inspEl.style.display = 'none';
+    setStatus(document.getElementById('proofOut'), 'Select a file in the Vault tab to sign a local integrity receipt, or click Verify Integrity Receipt to audit a .json receipt.');
     if (keyfileHash) { keyfileHash.fill(0); keyfileHash = null; }
     keyfileName = '';
     keyfileStatus.textContent = '2FA Keyfile: None (optional extra 256-bit entropy)';
@@ -435,7 +447,14 @@
   function resetIdleTimer() {
     if (idleTimer) clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      if (passEl.value || keyfileHash || selectedFiles.length) lockAndWipe('Auto-locked after 5 minutes of inactivity (secrets wiped from memory).');
+      const hasSensitive = passEl.value || keyfileHash || selectedFiles.length ||
+        document.getElementById('pkSecInput').value ||
+        document.getElementById('pkPskInput').value ||
+        document.getElementById('decoyPass').value ||
+        document.getElementById('secretPass').value ||
+        document.getElementById('shareA').value ||
+        document.getElementById('shareB').value;
+      if (hasSensitive) lockAndWipe('Auto-locked after 5 minutes of inactivity (secrets wiped from memory).');
     }, 5 * 60 * 1000);
   }
   ['click', 'keydown', 'input', 'pointerdown'].forEach((ev) => window.addEventListener(ev, resetIdleTimer, { passive: true }));
@@ -622,16 +641,17 @@
       const dot = outName.lastIndexOf('.');
       const base = dot > 0 ? outName.slice(0, dot) : outName;
       const ext = dot > 0 ? outName.slice(dot) : '';
-      let finalName = outName;
+      let finalName = outName, found = false;
       for (let n = 1; n <= 9999; n++) {
         try {
           await dirHandle.getFileHandle(finalName, { create: false });
           finalName = `${base} (${n})${ext}`;
         } catch (e) {
-          if (e && e.name === 'NotFoundError') break;
+          if (e && e.name === 'NotFoundError') { found = true; break; }
           throw e;
         }
       }
+      if (!found) throw new Error(`Could not find an unused filename for "${outName}" after 9999 attempts`);
       const fh = await dirHandle.getFileHandle(finalName, { create: true });
       const w = await fh.createWritable();
       return {
@@ -746,6 +766,7 @@
 
   async function encryptOneFile(file, pw, dirHandle, idxLabel) {
     const nameBytes = new TextEncoder().encode(file.name);
+    if (nameBytes.length > 0xFFFF) throw new Error('Filename too long');
     const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SZ));
     const useStealth = (engine === 'hybrid' && stealthEl.checked);
     const outExt = engine === 'hybrid' ? '.caissa' : '.csiv';
@@ -784,26 +805,33 @@
 
           for (let i = 0; i < totalChunks; i++) {
             let pt = new Uint8Array(await file.slice(i * CHUNK_SZ, Math.min(file.size, (i + 1) * CHUNK_SZ)).arrayBuffer());
-            if (useStealth && i === 0) {
-              const wrapped = new Uint8Array(2 + nameBytes.length + pt.length);
-              wrapped[0] = (nameBytes.length >> 8) & 255; wrapped[1] = nameBytes.length & 255;
-              wrapped.set(nameBytes, 2);
-              wrapped.set(pt, 2 + nameBytes.length);
-              pt = wrapped;
+            let inner = null;
+            try {
+              if (useStealth && i === 0) {
+                const wrapped = new Uint8Array(2 + nameBytes.length + pt.length);
+                wrapped[0] = (nameBytes.length >> 8) & 255; wrapped[1] = nameBytes.length & 255;
+                wrapped.set(nameBytes, 2);
+                wrapped.set(pt, 2 + nameBytes.length);
+                pt.fill(0);
+                pt = wrapped;
+              }
+              const aad = useStealth ? stealthAad(salt, i, i === totalChunks - 1) : chunkAad(nameBytes, i, i === totalChunks - 1);
+              const enc = caissa.sivEncrypt(keyCaissa, crypto.getRandomValues(new Uint8Array(16)), pt, aad);
+              inner = new Uint8Array(48 + enc.ciphertext.length);
+              inner.set(enc.syntheticNonce, 0);
+              inner.set(enc.tag, 16);
+              inner.set(enc.ciphertext, 48);
+              const outer = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: aad }, keyAes, inner));
+              const lenBuf = new Uint8Array(4);
+              new DataView(lenBuf.buffer).setUint32(0, outer.length);
+              await sink.write(lenBuf);
+              await sink.write(outer);
+              setProgress(Math.round(((i + 1) / totalChunks) * 100));
+              setStatus(log, `${idxLabel}Streaming "${file.name}" (${i + 1}/${totalChunks} chunks${useStealth ? ', stealth' : ''}${sink.disk ? ', direct-to-disk' : ''})...`);
+            } finally {
+              pt.fill(0);
+              if (inner) inner.fill(0);
             }
-            const aad = useStealth ? stealthAad(salt, i, i === totalChunks - 1) : chunkAad(nameBytes, i, i === totalChunks - 1);
-            const enc = caissa.sivEncrypt(keyCaissa, crypto.getRandomValues(new Uint8Array(16)), pt, aad);
-            const inner = new Uint8Array(48 + enc.ciphertext.length);
-            inner.set(enc.syntheticNonce, 0);
-            inner.set(enc.tag, 16);
-            inner.set(enc.ciphertext, 48);
-            const outer = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: aad }, keyAes, inner));
-            const lenBuf = new Uint8Array(4);
-            new DataView(lenBuf.buffer).setUint32(0, outer.length);
-            await sink.write(lenBuf);
-            await sink.write(outer);
-            setProgress(Math.round(((i + 1) / totalChunks) * 100));
-            setStatus(log, `${idxLabel}Streaming "${file.name}" (${i + 1}/${totalChunks} chunks${useStealth ? ', stealth' : ''}${sink.disk ? ', direct-to-disk' : ''})...`);
           }
         } finally { keyCaissa.fill(0); }
       } else {
@@ -821,16 +849,20 @@
 
           for (let i = 0; i < totalChunks; i++) {
             const pt = new Uint8Array(await file.slice(i * CHUNK_SZ, Math.min(file.size, (i + 1) * CHUNK_SZ)).arrayBuffer());
-            const aad = chunkAad(nameBytes, i, i === totalChunks - 1);
-            const enc = caissa.sivEncrypt(key, crypto.getRandomValues(new Uint8Array(16)), pt, aad);
-            const lenBuf = new Uint8Array(4);
-            new DataView(lenBuf.buffer).setUint32(0, enc.ciphertext.length);
-            await sink.write(lenBuf);
-            await sink.write(enc.syntheticNonce);
-            await sink.write(enc.tag);
-            await sink.write(enc.ciphertext);
-            setProgress(Math.round(((i + 1) / totalChunks) * 100));
-            setStatus(log, `${idxLabel}Streaming "${file.name}" (${i + 1}/${totalChunks} chunks${sink.disk ? ', direct-to-disk' : ''})...`);
+            try {
+              const aad = chunkAad(nameBytes, i, i === totalChunks - 1);
+              const enc = caissa.sivEncrypt(key, crypto.getRandomValues(new Uint8Array(16)), pt, aad);
+              const lenBuf = new Uint8Array(4);
+              new DataView(lenBuf.buffer).setUint32(0, enc.ciphertext.length);
+              await sink.write(lenBuf);
+              await sink.write(enc.syntheticNonce);
+              await sink.write(enc.tag);
+              await sink.write(enc.ciphertext);
+              setProgress(Math.round(((i + 1) / totalChunks) * 100));
+              setStatus(log, `${idxLabel}Streaming "${file.name}" (${i + 1}/${totalChunks} chunks${sink.disk ? ', direct-to-disk' : ''})...`);
+            } finally {
+              pt.fill(0);
+            }
           }
         } finally { key.fill(0); }
       }
@@ -905,21 +937,29 @@
           const outer = new Uint8Array(await file.slice(pos, pos + outerLen).arrayBuffer());
           pos += outerLen;
           const aad = stealthAad(salt, i, i === totalChunks - 1);
-          const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: aad }, keyAes, outer));
-          if (inner.length < 48) throw new Error('Truncated inner payload');
-          let pt = caissa.sivDecrypt(keyCaissa, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), aad);
-          if (!pt) throw new Error('Inner SIV verification failed');
-          if (i === 0) {
-            if (pt.length < 2) throw new Error('Truncated filename length');
-            const nLen = (pt[0] << 8) | pt[1];
-            if (2 + nLen > pt.length) throw new Error('Truncated filename');
-            origName = sanitizeFilename(new TextDecoder().decode(pt.slice(2, 2 + nLen)));
-            pt = pt.slice(2 + nLen);
-            if (!bufferAll) sink = await openOutputSink(origName, dirHandle);
+          let inner = null, rawPt = null, pt = null;
+          try {
+            inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: aad }, keyAes, outer));
+            if (inner.length < 48) throw new Error('Truncated inner payload');
+            rawPt = caissa.sivDecrypt(keyCaissa, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), aad);
+            if (!rawPt) throw new Error('Inner SIV verification failed');
+            pt = rawPt;
+            if (i === 0) {
+              if (rawPt.length < 2) throw new Error('Truncated filename length');
+              const nLen = (rawPt[0] << 8) | rawPt[1];
+              if (2 + nLen > rawPt.length) throw new Error('Truncated filename');
+              origName = sanitizeFilename(new TextDecoder().decode(rawPt.slice(2, 2 + nLen)));
+              pt = rawPt.slice(2 + nLen);
+              if (!bufferAll) sink = await openOutputSink(origName, dirHandle);
+            }
+            if (bufferAll) verifiedChunks.push(pt);
+            else await sink.write(pt);
+            totalPt += pt.length;
+          } finally {
+            if (inner) inner.fill(0);
+            if (rawPt && rawPt !== pt) rawPt.fill(0);
+            if (!bufferAll && pt) pt.fill(0);
           }
-          if (bufferAll) verifiedChunks.push(pt);
-          else await sink.write(pt);
-          totalPt += pt.length;
           setProgress(Math.round(((i + 1) / totalChunks) * 100));
           setStatus(log, `${idxLabel}Verifying stealth layers for "${origName}" (${i + 1}/${totalChunks})...`);
         }
@@ -930,8 +970,8 @@
         }
         await sink.close();
         return { origName, bytes: totalPt, disk: sink.disk };
-      } catch (e) { for (const ch of verifiedChunks) ch.fill(0); verifiedChunks.length = 0; if (sink) await sink.abort().catch(() => {}); throw e; }
-      finally { keyCaissa.fill(0); }
+      } catch (e) { if (sink) await sink.abort().catch(() => {}); throw e; }
+      finally { for (const ch of verifiedChunks) ch.fill(0); verifiedChunks.length = 0; keyCaissa.fill(0); }
     } else if (file.size >= 70 && MAGIC_DEN1.every((v, i) => head[i] === v)) {
       const raw = new Uint8Array(await file.arrayBuffer());
       const dv = new DataView(raw.buffer);
@@ -979,6 +1019,8 @@
       } catch (e) {
         await sink.abort().catch(() => {});
         throw e;
+      } finally {
+        matched.data.fill(0);
       }
     } else if (file.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
       const nLen = (head[5] << 8) | head[6];
@@ -1008,14 +1050,20 @@
           const outer = new Uint8Array(await file.slice(pos, pos + outerLen).arrayBuffer());
           pos += outerLen;
           const aad = chunkAad(nameBytes, i, i === totalChunks - 1);
-          const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: aad }, keyAes, outer));
-          if (inner.length < 48) throw new Error('Truncated inner payload');
-          const pt = caissa.sivDecrypt(keyCaissa, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), aad);
-          if (!pt) throw new Error('Inner SIV verification failed');
-          if (!bufferAll && i === 0) sink = await openOutputSink(origName, dirHandle);
-          if (bufferAll) verifiedChunks.push(pt);
-          else await sink.write(pt);
-          totalPt += pt.length;
+          let inner = null, pt = null;
+          try {
+            inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: aad }, keyAes, outer));
+            if (inner.length < 48) throw new Error('Truncated inner payload');
+            pt = caissa.sivDecrypt(keyCaissa, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), aad);
+            if (!pt) throw new Error('Inner SIV verification failed');
+            if (!bufferAll && i === 0) sink = await openOutputSink(origName, dirHandle);
+            if (bufferAll) verifiedChunks.push(pt);
+            else await sink.write(pt);
+            totalPt += pt.length;
+          } finally {
+            if (inner) inner.fill(0);
+            if (!bufferAll && pt) pt.fill(0);
+          }
           setProgress(Math.round(((i + 1) / totalChunks) * 100));
           setStatus(log, `${idxLabel}Verifying & decrypting "${origName}" (${i + 1}/${totalChunks})...`);
         }
@@ -1026,8 +1074,8 @@
         }
         await sink.close();
         return { origName, bytes: totalPt, disk: sink.disk };
-      } catch (e) { for (const ch of verifiedChunks) ch.fill(0); verifiedChunks.length = 0; if (sink) await sink.abort().catch(() => {}); throw e; }
-      finally { keyCaissa.fill(0); }
+      } catch (e) { if (sink) await sink.abort().catch(() => {}); throw e; }
+      finally { for (const ch of verifiedChunks) ch.fill(0); verifiedChunks.length = 0; keyCaissa.fill(0); }
     } else if (file.size >= 71 && MAGIC_SIV3.every((v, i) => head[i] === v)) {
       const raw = new Uint8Array(await file.arrayBuffer());
       const salt = raw.slice(5, 21);
@@ -1039,14 +1087,15 @@
       const tag = raw.slice(39 + nLen, 71 + nLen);
       const ct = raw.slice(71 + nLen);
       const key = await deriveBits(pw, salt, 256);
+      let pt = null;
       try {
         const caissa = await getCaissa();
-        const pt = caissa.sivDecrypt(key, syn, ct, tag, nameBytes);
+        pt = caissa.sivDecrypt(key, syn, ct, tag, nameBytes);
         if (!pt) throw new Error('Auth failed');
         const sink = await openOutputSink(origName, dirHandle);
         await sink.write(pt); await sink.close();
         return { origName, bytes: pt.length, disk: sink.disk };
-      } finally { key.fill(0); }
+      } finally { key.fill(0); if (pt) pt.fill(0); }
     } else if (file.size >= 27 && MAGIC_SIV2.every((v, i) => head[i] === v)) {
       const nLen = (head[5] << 8) | head[6];
       if (27 + nLen > file.size) throw new Error('Truncated CSIV2 header');
@@ -1071,12 +1120,17 @@
           if (pos + ctLen > file.size) throw new Error('Truncated chunk payload');
           const ct = new Uint8Array(await file.slice(pos, pos + ctLen).arrayBuffer());
           pos += ctLen;
-          const pt = caissa.sivDecrypt(key, meta.slice(4, 20), ct, meta.slice(20, 52), chunkAad(nameBytes, i, i === totalChunks - 1));
-          if (!pt) throw new Error('Auth failed');
-          if (!bufferAll && i === 0) sink = await openOutputSink(origName, dirHandle);
-          if (bufferAll) verifiedChunks.push(pt);
-          else await sink.write(pt);
-          totalPt += pt.length;
+          let pt = null;
+          try {
+            pt = caissa.sivDecrypt(key, meta.slice(4, 20), ct, meta.slice(20, 52), chunkAad(nameBytes, i, i === totalChunks - 1));
+            if (!pt) throw new Error('Auth failed');
+            if (!bufferAll && i === 0) sink = await openOutputSink(origName, dirHandle);
+            if (bufferAll) verifiedChunks.push(pt);
+            else await sink.write(pt);
+            totalPt += pt.length;
+          } finally {
+            if (!bufferAll && pt) pt.fill(0);
+          }
           setProgress(Math.round(((i + 1) / totalChunks) * 100));
         }
         if (pos !== file.size) throw new Error('Trailing bytes');
@@ -1086,8 +1140,8 @@
         }
         await sink.close();
         return { origName, bytes: totalPt, disk: sink.disk };
-      } catch (e) { for (const ch of verifiedChunks) ch.fill(0); verifiedChunks.length = 0; if (sink) await sink.abort().catch(() => {}); throw e; }
-      finally { key.fill(0); }
+      } catch (e) { if (sink) await sink.abort().catch(() => {}); throw e; }
+      finally { for (const ch of verifiedChunks) ch.fill(0); verifiedChunks.length = 0; key.fill(0); }
     } else if (file.size >= 38 && MAGIC_AES2.every((v, i) => head[i] === v)) {
       const nLen = (head[4] << 8) | head[5];
       if (38 + nLen > file.size) throw new Error('Truncated CVA2 header');
@@ -1111,11 +1165,16 @@
           if (pos + ctLen > file.size) throw new Error('Truncated chunk payload');
           const ct = new Uint8Array(await file.slice(pos, pos + ctLen).arrayBuffer());
           pos += ctLen;
-          const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: chunkAad(nameBytes, i, i === totalChunks - 1) }, key, ct));
-          if (!bufferAll && i === 0) sink = await openOutputSink(origName, dirHandle);
-          if (bufferAll) verifiedChunks.push(pt);
-          else await sink.write(pt);
-          totalPt += pt.length;
+          let pt = null;
+          try {
+            pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: chunkIv(baseIv, i), additionalData: chunkAad(nameBytes, i, i === totalChunks - 1) }, key, ct));
+            if (!bufferAll && i === 0) sink = await openOutputSink(origName, dirHandle);
+            if (bufferAll) verifiedChunks.push(pt);
+            else await sink.write(pt);
+            totalPt += pt.length;
+          } finally {
+            if (!bufferAll && pt) pt.fill(0);
+          }
           setProgress(Math.round(((i + 1) / totalChunks) * 100));
         }
         if (pos !== file.size) throw new Error('Trailing bytes');
@@ -1125,7 +1184,8 @@
         }
         await sink.close();
         return { origName, bytes: totalPt, disk: sink.disk };
-      } catch (e) { for (const ch of verifiedChunks) ch.fill(0); verifiedChunks.length = 0; if (sink) await sink.abort().catch(() => {}); throw e; }
+      } catch (e) { if (sink) await sink.abort().catch(() => {}); throw e; }
+      finally { for (const ch of verifiedChunks) ch.fill(0); verifiedChunks.length = 0; }
     } else if (file.size >= 34 && MAGIC_AES1.every((v, i) => head[i] === v)) {
       const raw = new Uint8Array(await file.arrayBuffer());
       const nLen = (raw[4] << 8) | raw[5];
@@ -1133,10 +1193,13 @@
       const nameBytes = raw.slice(6, 6 + nLen);
       const origName = sanitizeFilename(new TextDecoder().decode(nameBytes));
       const key = await deriveAesKey(pw, raw.slice(6 + nLen, 22 + nLen));
-      const pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(22 + nLen, 34 + nLen), additionalData: nameBytes }, key, raw.slice(34 + nLen)));
-      const sink = await openOutputSink(origName, dirHandle);
-      await sink.write(pt); await sink.close();
-      return { origName, bytes: pt.length, disk: sink.disk };
+      let pt = null;
+      try {
+        pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(22 + nLen, 34 + nLen), additionalData: nameBytes }, key, raw.slice(34 + nLen)));
+        const sink = await openOutputSink(origName, dirHandle);
+        await sink.write(pt); await sink.close();
+        return { origName, bytes: pt.length, disk: sink.disk };
+      } finally { if (pt) pt.fill(0); }
     } else if (file.size >= 55 && MAGIC_SIV1.every((v, i) => head[i] === v)) {
       const raw = new Uint8Array(await file.arrayBuffer());
       const caissa = await getCaissa();
@@ -1145,15 +1208,15 @@
       const nameBytes = raw.slice(7, 7 + nLen);
       const origName = sanitizeFilename(new TextDecoder().decode(nameBytes));
       const pwBytes = new TextEncoder().encode(pw);
-      let key;
+      let key, pt = null;
       try { key = caissa.hash(pwBytes, 32); } finally { pwBytes.fill(0); }
       try {
-        const pt = caissa.sivDecrypt(key, raw.slice(7 + nLen, 23 + nLen), raw.slice(55 + nLen), raw.slice(23 + nLen, 55 + nLen), nameBytes);
+        pt = caissa.sivDecrypt(key, raw.slice(7 + nLen, 23 + nLen), raw.slice(55 + nLen), raw.slice(23 + nLen, 55 + nLen), nameBytes);
         if (!pt) throw new Error('Auth failed');
         const sink = await openOutputSink(origName, dirHandle);
         await sink.write(pt); await sink.close();
         return { origName, bytes: pt.length, disk: sink.disk };
-      } finally { key.fill(0); }
+      } finally { key.fill(0); if (pt) pt.fill(0); }
     } else {
       throw new Error('Unrecognized format');
     }
@@ -1229,7 +1292,22 @@
         const isPq = MAGIC_PUB2.every((v, i) => head[i] === v);
         setStatus(inspectOut, `Format: CAISSA Public-Key Encrypted (${isPq ? 'CPUB2 — ECDH P-256 + RFC 8784 PSK' : 'CPUB1 — ECDH P-256 + Hybrid'})\nOriginal File: [ENCRYPTED — Zero-Metadata]\nSize: ${f.size} B | Header ID: ${fp}\nDecrypt in the "Share (PK)" tab using the recipient's CAISSA-SEC private key${isPq ? ' + PSK' : ''}.`, 'ok');
       } else if (f.size >= 70 && MAGIC_DEN1.every((v, i) => head[i] === v)) {
-        setStatus(inspectOut, `Format: CAISSA Container (CDEN1)\nOriginal File: [ENCRYPTED — Indistinguishable Padded Slots]\nSize: ${f.size} B | Header ID: ${fp}\nDecrypt in the Vault tab with your passphrase.`, 'ok');
+        const hdrA = new Uint8Array(await f.slice(0, 37).arrayBuffer());
+        const lenA = new DataView(hdrA.buffer).getUint32(33);
+        const offB = 37 + lenA;
+        let intact = false;
+        if (offB + 32 <= f.size) {
+          const hdrB = new Uint8Array(await f.slice(offB, offB + 32).arrayBuffer());
+          const lenB = new DataView(hdrB.buffer).getUint32(28);
+          intact = (offB + 32 + lenB === f.size);
+        }
+        setStatus(inspectOut, `Format: CAISSA Container (CDEN1)\nOriginal File: [ENCRYPTED — Indistinguishable Padded Slots]\nSize: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT (dual-slot bounds match exact size)' : 'DAMAGED / TRUNCATED (slot lengths do not match file size)'}`, intact ? 'ok' : 'err');
+      } else if (f.size >= 71 && MAGIC_SIV3.every((v, i) => head[i] === v)) {
+        const hdr = new Uint8Array(await f.slice(0, 23).arrayBuffer());
+        const nLen = (hdr[21] << 8) | hdr[22];
+        if (71 + nLen > f.size) throw new Error('Truncated CSIV3 header');
+        const name = new TextDecoder().decode(await f.slice(23, 23 + nLen).arrayBuffer());
+        setStatus(inspectOut, `Format: CAISSA-4096 Single-Shot SIV (CSIV3 — PBKDF2-600k)\nOriginal File: ${name}\nSize: ${f.size} B | Header ID: ${fp}\nStructure: INTACT (valid CSIV3 header bounds)`, 'ok');
       } else if (f.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
         const nLen = (head[5] << 8) | head[6];
         if (39 + nLen > f.size) throw new Error('Truncated CHYB1 header');
@@ -1536,8 +1614,10 @@
       const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
       const ephPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
       const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: recipPub }, eph.privateKey, 256));
-      const raw64 = await hkdfHybridKeys(shared, ephPubRaw, pqPsk);
-      shared.fill(0);
+      let raw64;
+      try {
+        raw64 = await hkdfHybridKeys(shared, ephPubRaw, pqPsk);
+      } finally { shared.fill(0); }
       const kC = raw64.slice(0, 32);
       const kA = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['encrypt']);
       raw64.fill(0);
@@ -1545,6 +1625,7 @@
       try {
         const caissa = await getCaissa();
         const nameBytes = new TextEncoder().encode(f.name);
+        if (nameBytes.length > 0xFFFF) throw new Error('Filename too long');
         fileBytes = new Uint8Array(await f.arrayBuffer());
         pt = new Uint8Array(2 + nameBytes.length + fileBytes.length);
         pt[0] = (nameBytes.length >> 8) & 255; pt[1] = nameBytes.length & 255;
@@ -1588,24 +1669,32 @@
       } finally { secBytes.fill(0); }
       const ephPub = await crypto.subtle.importKey('raw', ephPubRaw, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
       const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: ephPub }, myPriv, 256));
-      const raw64 = await hkdfHybridKeys(shared, ephPubRaw, pqPsk);
-      shared.fill(0);
+      let raw64;
+      try {
+        raw64 = await hkdfHybridKeys(shared, ephPubRaw, pqPsk);
+      } finally { shared.fill(0); }
       const kC = raw64.slice(0, 32);
       const kA = await crypto.subtle.importKey('raw', raw64.subarray(32, 64), 'AES-GCM', false, ['decrypt']);
       raw64.fill(0);
+      let inner = null, pt = null, data = null;
       try {
         const caissa = await getCaissa();
-        const inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: ephPubRaw }, kA, outer));
+        inner = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: ephPubRaw }, kA, outer));
         if (inner.length < 48) throw new Error('Truncated inner payload');
-        const pt = caissa.sivDecrypt(kC, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), ephPubRaw);
+        pt = caissa.sivDecrypt(kC, inner.slice(0, 16), inner.slice(48), inner.slice(16, 48), ephPubRaw);
         if (!pt || pt.length < 2) throw new Error('Inner SIV tag failed');
         const nLen = (pt[0] << 8) | pt[1];
         if (2 + nLen > pt.length) throw new Error('Truncated filename');
         const origName = sanitizeFilename(new TextDecoder().decode(pt.slice(2, 2 + nLen)));
-        const data = pt.slice(2 + nLen);
+        data = pt.slice(2 + nLen);
         saveBlob([data], origName);
         setStatus(pkOut, `Verified & decrypted "${origName}" (${fmtSize(data.length)}) using your Private Key${isPq ? ' + PQ-PSK' : ''}!`, 'ok');
-      } finally { kC.fill(0); }
+      } finally {
+        kC.fill(0);
+        if (inner) inner.fill(0);
+        if (pt) pt.fill(0);
+        if (data) data.fill(0);
+      }
     } catch (e) { setStatus(pkOut, 'Decryption failed: ' + e.message, 'err'); }
   };
 
@@ -1636,6 +1725,7 @@
       const n1 = new TextEncoder().encode(decoyFile.name);
       b2 = new Uint8Array(await secretFile.arrayBuffer());
       const n2 = new TextEncoder().encode(secretFile.name);
+      if (n1.length > 0xFFFF || n2.length > 0xFFFF) throw new Error('Filename too long');
       const targetLen = Math.max(6 + n1.length + b1.length, 6 + n2.length + b2.length) + 128 + (crypto.getRandomValues(new Uint8Array(1))[0] * 4);
       async function packSlot(nameB, dataB, pw) {
         const pt = new Uint8Array(targetLen);
@@ -1694,30 +1784,36 @@
     if (pw.length < 8) { setStatus(log, 'Enter a passphrase (min 8 chars) before creating a Capsule.', 'err'); return; }
     const f = selectedFiles[0];
     if (f.size > 24 * 1024 * 1024) { setStatus(log, 'Self-Decrypting HTML Capsule supports files up to 24 MB. Use Encrypt File for multi-GB files.', 'err'); return; }
+    let fb = null, pt = null;
     try {
       const t0 = performance.now();
       setStatus(log, `Building zero-app Self-Decrypting Capsule for "${f.name}" (PBKDF2-SHA256 600k + AES-256-GCM)...`);
       setProgress(20);
+      const nb = new TextEncoder().encode(f.name);
+      if (nb.length > 0xFFFF) throw new Error('Filename too long');
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const keyBits = await deriveBits(pw, salt, 256);
       const aesKey = await crypto.subtle.importKey('raw', keyBits, 'AES-GCM', false, ['encrypt']);
       keyBits.fill(0);
-      const nb = new TextEncoder().encode(f.name);
-      const fb = new Uint8Array(await f.arrayBuffer());
-      const pt = new Uint8Array(2 + nb.length + fb.length);
+      fb = new Uint8Array(await f.arrayBuffer());
+      pt = new Uint8Array(2 + nb.length + fb.length);
       pt[0] = (nb.length >> 8) & 255; pt[1] = nb.length & 255;
       pt.set(nb, 2); pt.set(fb, 2 + nb.length);
       const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: salt }, aesKey, pt));
       setProgress(85);
       const payload = JSON.stringify({ v: 2, s: u8ToB64(salt), i: u8ToB64(iv), c: u8ToB64(ct) });
-      const capsuleHtml = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CAISSA Offline Capsule</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#090b10;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;padding:16px}.c{width:100%;max-width:440px;background:#10141f;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:24px;box-shadow:0 24px 60px rgba(0,0,0,.5)}h1{margin:0 0 6px;font-size:18px}p{margin:0 0 16px;font-size:12.5px;color:#8b95a7;line-height:1.5}input{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#090b10;color:#fff;font-size:14px;margin-bottom:10px}button{width:100%;padding:12px;border-radius:10px;border:none;background:#f8fafc;color:#090b10;font-weight:700;font-size:13.5px;cursor:pointer}#m{margin-top:12px;font-size:12px;color:#94a3b8;min-height:18px}.f{margin-top:16px;font-size:11px;color:#64748b;text-align:center}.f a{color:#38bdf8;text-decoration:none}</style></head><body><div class="c"><h1>CAISSA Self-Decrypting Capsule</h1><p>100% offline, zero-server encrypted file (PBKDF2-SHA256 600k + AES-256-GCM). Enter the passphrase to unlock and download.</p><input type="password" id="p" placeholder="Enter passphrase..."><button id="b">Unlock &amp; Save File</button><div id="m">Ready. Works completely offline.</div><div class="f">Protected by <a href="https://ahmed69boukhrouf-crypto.github.io/caissa-2048/vault.html" target="_blank">CAISSA Vault</a> &bull; Zero Uploads</div></div><script>const D=${payload};const fd=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));document.getElementById('b').onclick=async()=>{const m=document.getElementById('m'),pw=document.getElementById('p').value;if(!pw){m.textContent='Enter passphrase first.';return}try{m.textContent='Deriving key (PBKDF2-600k) & verifying...';const salt=fd(D.s),iv=fd(D.i),ct=fd(D.c);const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);const ak=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);const pt=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:salt},ak,ct));const nl=(pt[0]<<8)|pt[1],name=new TextDecoder().decode(pt.slice(2,2+nl)),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([pt.slice(2+nl)]));a.download=name;a.click();m.style.color='#34d399';m.textContent='Unlocked & downloaded: '+name;}catch{m.style.color='#f87171';m.textContent='Authentication failed: wrong passphrase or tampered capsule.';}};<\/script></body></html>`;
+      const capsuleHtml = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CAISSA Offline Capsule</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#090b10;color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;padding:16px}.c{width:100%;max-width:440px;background:#10141f;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:24px;box-shadow:0 24px 60px rgba(0,0,0,.5)}h1{margin:0 0 6px;font-size:18px}p{margin:0 0 16px;font-size:12.5px;color:#8b95a7;line-height:1.5}input{width:100%;box-sizing:border-box;padding:11px 13px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#090b10;color:#fff;font-size:14px;margin-bottom:10px}button{width:100%;padding:12px;border-radius:10px;border:none;background:#f8fafc;color:#090b10;font-weight:700;font-size:13.5px;cursor:pointer}#m{margin-top:12px;font-size:12px;color:#94a3b8;min-height:18px}.f{margin-top:16px;font-size:11px;color:#64748b;text-align:center}.f a{color:#38bdf8;text-decoration:none}</style></head><body><div class="c"><h1>CAISSA Self-Decrypting Capsule</h1><p>100% offline, zero-server encrypted file (PBKDF2-SHA256 600k + AES-256-GCM). Enter the passphrase to unlock and download.</p><input type="password" id="p" placeholder="Enter passphrase..."><button id="b">Unlock &amp; Save File</button><div id="m">Ready. Works completely offline.</div><div class="f">Protected by <a href="https://ahmed69boukhrouf-crypto.github.io/caissa-2048/vault.html" target="_blank" rel="noopener noreferrer">CAISSA Vault</a> &bull; Zero Uploads</div></div><script>const D=${payload};const fd=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));document.getElementById('b').onclick=async()=>{const m=document.getElementById('m'),pw=document.getElementById('p').value;if(!pw){m.textContent='Enter passphrase first.';return}let pwBytes=null,pt=null;try{m.textContent='Deriving key (PBKDF2-600k) & verifying...';const salt=fd(D.s),iv=fd(D.i),ct=fd(D.c);pwBytes=new TextEncoder().encode(pw);const base=await crypto.subtle.importKey('raw',pwBytes,'PBKDF2',false,['deriveKey']);const ak=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);pt=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:salt},ak,ct));if(pt.length<2)throw 0;const nl=(pt[0]<<8)|pt[1];if(2+nl>pt.length)throw 0;const name=(new TextDecoder().decode(pt.slice(2,2+nl)).replace(/[/\\\\<>:"|?*]/g,'_').replace(/[\\x00-\\x1f\\u202A-\\u202E\\u2066-\\u2069]/g,'').replace(/^\\.+/,'').trim()||'decrypted_file');const a=document.createElement('a'),u=URL.createObjectURL(new Blob([pt.slice(2+nl)]));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),5000);m.style.color='#34d399';m.textContent='Unlocked & downloaded: '+name;}catch{m.style.color='#f87171';m.textContent='Authentication failed: wrong passphrase or tampered capsule.';}finally{if(pwBytes)pwBytes.fill(0);if(pt)pt.fill(0);}};<\/script></body></html>`;
       const outName = stealthEl.checked ? `caissa_capsule_${toHex(crypto.getRandomValues(new Uint8Array(5)))}.html` : `${f.name}_caissa_capsule.html`;
       saveBlob([new TextEncoder().encode(capsuleHtml)], outName);
       setProgress(100);
       setStatus(log, `Exported zero-app Self-Decrypting Capsule "${outName}" (${fmtSize(capsuleHtml.length)}) in ${(performance.now() - t0).toFixed(0)} ms.\nSend via WhatsApp/Email — recipient unlocks in any browser with ZERO app and ZERO internet!`, 'ok');
       setTimeout(() => setProgress(-1), 1500);
     } catch (e) { setProgress(-1); setStatus(log, 'Capsule error: ' + e.message, 'err'); }
+    finally {
+      if (fb) fb.fill(0);
+      if (pt) pt.fill(0);
+    }
   };
 
   // --- LOCAL INTEGRITY RECEIPT (Ephemeral ECDSA P-256 + Dual CAISSA-4096 & SHA-256) ---

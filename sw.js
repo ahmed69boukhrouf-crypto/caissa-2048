@@ -1,4 +1,4 @@
-const CACHE = 'caissa-vault-v20';
+const CACHE = 'caissa-vault-v21';
 const ASSETS = [
   './',
   './index.html',
@@ -29,7 +29,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
   e.respondWith(
     fetch(e.request).then((res) => {
-      if (res && res.status === 200) {
+      if (res && res.status === 200 && res.type === 'basic') {
         const clone = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, clone)).catch(() => {});
       }
