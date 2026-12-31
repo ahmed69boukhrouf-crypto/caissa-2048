@@ -1110,10 +1110,10 @@
         const hdr = new Uint8Array(await f.slice(0, 37).arrayBuffer());
         const chunks = new DataView(hdr.buffer).getUint32(33);
         const intact = await checkChunks(37, chunks, 4);
-        setStatus(inspectOut, `Format: CAISSA Hybrid Stealth (${isV3 ? 'CHYB3 — 16 MB RAM-Hard KDF' : 'CHYB2'})\nOriginal File: [ENCRYPTED — Zero-Metadata Protected]\nChunks: ${chunks} | Size: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT (all chunk bounds match exact size)' : 'DAMAGED / TRUNCATED (incomplete transfer or sync conflict)'}`, intact ? 'ok' : 'err');
+        setStatus(inspectOut, `Format: CAISSA Hybrid Stealth (${isV3 ? 'CHYB3 — legacy KDF' : 'CHYB2 — PBKDF2-600k'})\nOriginal File: [ENCRYPTED — Zero-Metadata Protected]\nChunks: ${chunks} | Size: ${f.size} B | Header ID: ${fp}\nStructure: ${intact ? 'INTACT (all chunk bounds match exact size)' : 'DAMAGED / TRUNCATED (incomplete transfer or sync conflict)'}`, intact ? 'ok' : 'err');
       } else if (f.size >= 82 && (MAGIC_PUB2.every((v, i) => head[i] === v) || MAGIC_PUB1.every((v, i) => head[i] === v))) {
         const isPq = MAGIC_PUB2.every((v, i) => head[i] === v);
-        setStatus(inspectOut, `Format: CAISSA Public-Key Encrypted (${isPq ? 'CPUB2 — ECDH P-256 + Post-Quantum PSK Hybrid' : 'CPUB1 — ECDH P-256 + Hybrid'})\nOriginal File: [ENCRYPTED — Zero-Metadata]\nSize: ${f.size} B | Header ID: ${fp}\nDecrypt in the "Share (PK)" tab using the recipient's CAISSA-SEC private key${isPq ? ' + PQ-PSK' : ''}.`, 'ok');
+        setStatus(inspectOut, `Format: CAISSA Public-Key Encrypted (${isPq ? 'CPUB2 — ECDH P-256 + RFC 8784 PSK' : 'CPUB1 — ECDH P-256 + Hybrid'})\nOriginal File: [ENCRYPTED — Zero-Metadata]\nSize: ${f.size} B | Header ID: ${fp}\nDecrypt in the "Share (PK)" tab using the recipient's CAISSA-SEC private key${isPq ? ' + PSK' : ''}.`, 'ok');
       } else if (f.size >= 70 && MAGIC_DEN1.every((v, i) => head[i] === v)) {
         setStatus(inspectOut, `Format: CAISSA Container (CDEN1)\nOriginal File: [ENCRYPTED — Indistinguishable Padded Slots]\nSize: ${f.size} B | Header ID: ${fp}\nDecrypt in the Vault tab with your passphrase.`, 'ok');
       } else if (f.size >= 39 && MAGIC_HYB1.every((v, i) => head[i] === v)) {
@@ -1312,7 +1312,7 @@
     const psk = 'CAISSA-PQPSK:' + toB64u(crypto.getRandomValues(new Uint8Array(32)));
     pkPskInput.value = psk;
     pkPskInput.type = 'text';
-    setStatus(pkOut, 'Generated 256-bit Post-Quantum Pre-Shared Key (RFC 8784 Hybrid). Share it out-of-band with your recipient for quantum-resistant key exchange.', 'ok');
+    setStatus(pkOut, 'Generated 256-bit Pre-Shared Key (RFC 8784 symmetric PSK). Share it out-of-band with your recipient for hybrid ECDH + PSK key derivation.', 'ok');
   };
 
   document.getElementById('pkToggleSec').onclick = () => {
@@ -1397,7 +1397,7 @@
         const outer = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: ephPubRaw }, kA, inner));
         const outName = `caissa_pk_${toHex(crypto.getRandomValues(new Uint8Array(4)))}.caissa`;
         saveBlob([pqPsk ? MAGIC_PUB2 : MAGIC_PUB1, ephPubRaw, iv, outer], outName);
-        setStatus(pkOut, `Encrypted "${f.name}" for recipient's Public Key${pqPsk ? ' + Post-Quantum PSK (CPUB2)' : ' (CPUB1)'}!\nSaved: ${outName}`, 'ok');
+        setStatus(pkOut, `Encrypted "${f.name}" for recipient's Public Key${pqPsk ? ' + RFC 8784 PSK (CPUB2)' : ' (CPUB1)'}!\nSaved: ${outName}`, 'ok');
       } finally { kC.fill(0); }
     } catch (e) { setStatus(pkOut, 'Public-key encrypt failed: ' + e.message, 'err'); }
   };
@@ -1412,7 +1412,7 @@
       const isV1 = raw.length >= 82 && MAGIC_PUB1.every((v, i) => raw[i] === v);
       if (!isPq && !isV1) throw new Error('Not a CAISSA Public-Key (CPUB1/CPUB2) file.');
       const pqPsk = isPq ? pkPskInput.value.trim() : '';
-      if (isPq && !pqPsk) throw new Error('This file requires the Post-Quantum PSK (CPUB2).');
+      if (isPq && !pqPsk) throw new Error('This file requires the RFC 8784 PSK (CPUB2).');
       const ephPubRaw = raw.slice(5, 70);
       const iv = raw.slice(70, 82);
       const outer = raw.slice(82);
@@ -1458,7 +1458,7 @@
     if (pw1 === pw2) { setStatus(decoyOut, 'Decoy and Hidden passphrases MUST be different.', 'err'); return; }
     if (decoyFile.size > 32 * 1024 * 1024 || secretFile.size > 32 * 1024 * 1024) { setStatus(decoyOut, 'Each file in a Decoy container must be <= 32 MB.', 'err'); return; }
     try {
-      setStatus(decoyOut, 'Building equalized dual-slot Plausible Deniability container...');
+      setStatus(decoyOut, 'Building equalized dual-slot hidden container (CDEN1)...');
       const caissa = await getCaissa();
       const b1 = new Uint8Array(await decoyFile.arrayBuffer()), n1 = new TextEncoder().encode(decoyFile.name);
       const b2 = new Uint8Array(await secretFile.arrayBuffer()), n2 = new TextEncoder().encode(secretFile.name);
@@ -1493,7 +1493,7 @@
       const parts = [MAGIC_DEN1, ...(swap ? s2 : s1), ...(swap ? s1 : s2)];
       const outName = `caissa_vault_${toHex(crypto.getRandomValues(new Uint8Array(5)))}.caissa`;
       saveBlob(parts, outName);
-      setStatus(decoyOut, `Built Plausible Deniability container "${outName}" (${fmtSize(parts.reduce((a, p) => a + p.length, 0))}).\nDecrypt in the Vault tab: Passphrase #1 opens "${decoyFile.name}", Passphrase #2 opens "${secretFile.name}".`, 'ok');
+      setStatus(decoyOut, `Built dual-slot container "${outName}" (${fmtSize(parts.reduce((a, p) => a + p.length, 0))}).\nDecrypt in the Vault tab: Passphrase #1 opens "${decoyFile.name}", Passphrase #2 opens "${secretFile.name}".`, 'ok');
     } catch (e) { setStatus(decoyOut, 'Decoy build error: ' + e.message, 'err'); }
   };
 
@@ -1536,12 +1536,12 @@
     } catch (e) { setProgress(-1); setStatus(log, 'Capsule error: ' + e.message, 'err'); }
   };
 
-  // --- ZERO-KNOWLEDGE PROOF-OF-ORIGIN (ECDSA P-256 + Dual CAISSA-4096 & SHA-256) ---
+  // --- LOCAL INTEGRITY RECEIPT (Ephemeral ECDSA P-256 + Dual CAISSA-4096 & SHA-256) ---
   const proofOut = document.getElementById('proofOut');
   document.getElementById('signProofBtn').onclick = async () => {
-    if (!selectedFiles.length) { setStatus(proofOut, 'Select a file in the Vault tab first to sign its Proof-of-Origin.', 'err'); return; }
+    if (!selectedFiles.length) { setStatus(proofOut, 'Select a file in the Vault tab first to sign a local integrity receipt.', 'err'); return; }
     const f = selectedFiles[0];
-    if (f.size > 64 * 1024 * 1024) { setStatus(proofOut, 'Proof-of-Origin supports files up to 64 MB in browser RAM.', 'err'); return; }
+    if (f.size > 64 * 1024 * 1024) { setStatus(proofOut, 'Local Integrity Receipt supports files up to 64 MB in browser RAM.', 'err'); return; }
     try {
       setStatus(proofOut, `Computing dual SHA-256 + CAISSA-4096 commitment & ECDSA P-256 signature for "${f.name}"...`);
       const bytes = new Uint8Array(await f.arrayBuffer());
@@ -1561,8 +1561,8 @@
       const canonical = JSON.stringify(statement);
       const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, kp.privateKey, new TextEncoder().encode(canonical)));
       const cert = { statement, publicKeyJwk: pubJwk, signatureHex: toHex(sig) };
-      saveBlob([new TextEncoder().encode(JSON.stringify(cert, null, 2))], 'CAISSA_Proof_of_Origin.json');
-      setStatus(proofOut, `Signed Proof-of-Origin saved to CAISSA_Proof_of_Origin.json!\nTimestamp: ${statement.timestampUtc}\nSHA-256: ${sha256.slice(0, 24)}...\nCAISSA-4096: ${cHash.slice(0, 24)}...`, 'ok');
+      saveBlob([new TextEncoder().encode(JSON.stringify(cert, null, 2))], 'CAISSA_Integrity_Receipt.json');
+      setStatus(proofOut, `Signed local integrity receipt saved to CAISSA_Integrity_Receipt.json!\nLocal Clock UTC: ${statement.timestampUtc}\nSHA-256: ${sha256.slice(0, 24)}...\nCAISSA-4096: ${cHash.slice(0, 24)}...`, 'ok');
     } catch (e) { setStatus(proofOut, 'Proof sign error: ' + e.message, 'err'); }
   };
 
