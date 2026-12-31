@@ -1,0 +1,27 @@
+name: Site & PWA Consistency
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-site:
+    name: "WASM hash pin, SW assets, inline scripts & English-only checks"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run site consistency check
+        run: |
+          node --check sw.js
+          node --check caissa4096_wasm.mjs
+          node --check ml_kem768.mjs
+          python3 scripts/check_docs.py
+          echo "### Site Consistency: PASS" >> "$GITHUB_STEP_SUMMARY"
