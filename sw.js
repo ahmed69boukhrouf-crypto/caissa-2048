@@ -1,10 +1,11 @@
-const CACHE = 'caissa-vault-v28';
+const CACHE = 'caissa-vault-v29';
 const ASSETS = [
   './',
   './index.html',
   './vault.html',
   './try-capsule.html',
   './manifest.json',
+  './favicon.ico',
   './caissa4096_wasm.mjs',
   './caissa4096_siv.wasm',
   './ml_kem768.mjs',

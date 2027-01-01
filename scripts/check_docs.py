@@ -30,7 +30,7 @@ def read(rel):
 
 # 1. Required files
 for rel in [
-    "index.html", "vault.html", "try-capsule.html", "manifest.json", "sw.js",
+    "index.html", "vault.html", "try-capsule.html", "manifest.json", "sw.js", "favicon.ico",
     "caissa4096_siv.wasm", "caissa4096_wasm.mjs", "ml_kem768.mjs",
     "icon-192.png", "icon-512.png", "AGENTS.md", "scripts/check_docs.py",
 ]:
@@ -68,7 +68,7 @@ if os.path.exists(os.path.join(ROOT, "sw.js")):
         must_cache = {
             "index.html", "vault.html", "try-capsule.html", "manifest.json",
             "caissa4096_wasm.mjs", "caissa4096_siv.wasm", "ml_kem768.mjs",
-            "icon-192.png", "icon-512.png",
+            "icon-192.png", "icon-512.png", "favicon.ico",
         }
         missing = must_cache - set(assets)
         if missing:
