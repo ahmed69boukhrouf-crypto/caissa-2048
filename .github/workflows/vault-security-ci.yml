@@ -1,0 +1,29 @@
+name: Vault Security & Offline Crypto CI
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vault-security:
+    name: "Vault Security, ML-KEM-768, WASM SIV & Doc Consistency"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify Documentation Consistency
+        run: python3 scripts/check_docs.py
+
+      - name: Run Vault Security, ML-KEM-768 & WASM Tamper-Rejection Suite
+        run: node scripts/test_vault_security.mjs
