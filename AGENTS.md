@@ -14,7 +14,7 @@ Static, 100% offline PWA hosted on GitHub Pages:
 - `caissa4096_siv.wasm` — freestanding zero-import WASM (SHA-256 pinned in HTML).
 - `caissa4096_wasm.mjs` — WASM wrapper (hash, sivEncrypt/sivDecrypt, argon2id).
 - `ml_kem768.mjs` — bundled `@noble/post-quantum` ML-KEM-768 (MIT, notice preserved in file).
-- `sw.js`, `manifest.json`, `favicon.ico`, `icon-192.png`, `icon-512.png` — PWA service worker and assets.
+- `sw.js`, `manifest.json`, `icon-192.png`, `icon-512.png` — PWA service worker and assets.
 
 ## Non-negotiable invariants
 
@@ -22,7 +22,7 @@ Static, 100% offline PWA hosted on GitHub Pages:
   local file listed in `sw.js` `ASSETS`.
 - **WASM hash pin**: if `caissa4096_siv.wasm` changes, update `EXPECTED_WASM_SHA256` in both
   `index.html` and `vault.html`; CI fails otherwise.
-- **Service worker**: bump `CACHE` name in `sw.js` (e.g. `caissa-vault-v28` → `v29`) on every change to
+- **Service worker**: bump `CACHE` name in `sw.js` (e.g. `caissa-vault-v29` → `v30`) on every change to
   any cached asset; keep all cached assets listed and matching files on disk.
 - **Wire format compatibility**: never change `CHYB4`/`CHYB2`/`CSIV2`/`CPUB3` derivation, AAD, header
   layout, or KDF inputs. Existing files must stay decryptable. New formats get new version tags.

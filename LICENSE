@@ -1,0 +1,14 @@
+# CAISSA Vault PWA — Dual-License (AGPLv3 / Commercial)
+
+Copyright (c) 2026 Ahmed Boukhrouf <ahmed69boukhrouf@gmail.com>
+
+The CAISSA Vault PWA source is dual-licensed:
+
+1. GNU Affero General Public License version 3 (AGPL-3.0-only) for open-source,
+   academic, and research use.
+2. A separate commercial license for proprietary or closed-source commercial use.
+
+The bundled `ml_kem768.mjs` module remains covered by its included MIT license notice.
+
+Commercial licensing, terms, and enterprise distribution:
+https://ko-fi.com/s/091851fd40
